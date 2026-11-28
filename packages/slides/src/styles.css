@@ -1,0 +1,663 @@
+/*
+ * Workdeck Slides styles. Builds on @workdeck/ui (import its styles.css first).
+ * Slide content is drawn in slide units (points); text uses px = points inside SVG.
+ */
+
+.wd-sl-app {
+  --wd-accent: #b4532a;
+  --wd-accent-hover: #9c4522;
+  --wd-accent-soft: #f6e1d6;
+  --wd-sl-select: #2f7bd8;
+  --wd-sl-guide: #e0457b;
+  position: relative;
+}
+
+.wd-sl-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.wd-sl-error {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: #fdecea;
+  color: #8a1c13;
+  border-bottom: 1px solid #f2b8b2;
+}
+
+.wd-sl-error button {
+  border: 0;
+  background: none;
+  font-size: 16px;
+  cursor: pointer;
+  color: inherit;
+}
+
+/* Slide rendering ------------------------------------------------------------------------- */
+
+.wd-sl-slide {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+}
+
+.wd-sl-fo {
+  overflow: visible;
+}
+
+.wd-sl-text {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  line-height: 1.12;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  counter-reset: wdsl-num;
+}
+
+.wd-sl-p {
+  margin: 0;
+  position: relative;
+  min-height: 1em;
+}
+
+.wd-sl-p + .wd-sl-p {
+  margin-top: 0.25em;
+}
+
+.wd-sl-b-bullet,
+.wd-sl-b-number {
+  padding-left: 1.1em;
+}
+
+.wd-sl-b-bullet[data-level]:not([data-level='0']),
+.wd-sl-b-number[data-level]:not([data-level='0']) {
+  margin-left: 1.1em;
+}
+
+.wd-sl-b-bullet::before {
+  content: '•';
+  position: absolute;
+  margin-left: -1.1em;
+  width: 1.1em;
+}
+
+.wd-sl-b-number {
+  counter-increment: wdsl-num;
+}
+
+.wd-sl-b-number::before {
+  content: counter(wdsl-num) '.';
+  position: absolute;
+  margin-left: -1.3em;
+  width: 1.2em;
+}
+
+.wd-sl-prompt {
+  color: #8b8b8b;
+}
+
+.wd-sl-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 18px;
+}
+
+.wd-sl-table td {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  padding: 3.6px 7.2px;
+  vertical-align: middle;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+
+.wd-sl-table td .wd-sl-p {
+  font-size: 18px;
+}
+
+/* Normal view -------------------------------------------------------------------------- */
+
+.wd-sl-rail {
+  width: 196px;
+  flex: none;
+  border-right: 1px solid var(--wd-border);
+  background: var(--wd-surface-2);
+  overflow-y: auto;
+}
+
+.wd-sl-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wd-sl-canvas {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  min-height: 0;
+  background: var(--wd-bg);
+  padding: 24px;
+}
+
+.wd-sl-canvas--empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.wd-sl-stage {
+  position: relative;
+  margin: auto;
+  flex: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  outline: none;
+  touch-action: none;
+}
+
+.wd-sl-stage:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--wd-focus),
+    0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.wd-sl-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wd-sl-sel {
+  fill: none;
+  stroke: var(--wd-sl-select);
+}
+
+.wd-sl-handle {
+  fill: #fff;
+  stroke: var(--wd-sl-select);
+  pointer-events: all;
+}
+
+.wd-sl-handle--n,
+.wd-sl-handle--s {
+  cursor: ns-resize;
+}
+.wd-sl-handle--e,
+.wd-sl-handle--w {
+  cursor: ew-resize;
+}
+.wd-sl-handle--ne,
+.wd-sl-handle--sw {
+  cursor: nesw-resize;
+}
+.wd-sl-handle--nw,
+.wd-sl-handle--se {
+  cursor: nwse-resize;
+}
+.wd-sl-handle--rotate {
+  cursor: grab;
+}
+
+.wd-sl-handle-line {
+  stroke: var(--wd-sl-select);
+}
+
+.wd-sl-guide {
+  stroke: var(--wd-sl-guide);
+  stroke-dasharray: 4 3;
+}
+
+.wd-sl-marquee {
+  fill: rgba(47, 123, 216, 0.1);
+  stroke: var(--wd-sl-select);
+}
+
+.wd-sl-anim-badge {
+  fill: var(--wd-accent);
+}
+
+.wd-sl-anim-badge-text {
+  fill: #fff;
+  font-family: var(--wd-font);
+}
+
+.wd-sl-editor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  outline: none;
+  cursor: text;
+  user-select: text;
+}
+
+.wd-sl-editor--cell {
+  background: rgba(255, 255, 255, 0.92);
+  color: #1f1f1f;
+}
+
+.wd-sl-notes {
+  flex: none;
+  height: 96px;
+  min-height: 40px;
+  resize: vertical;
+  border: 0;
+  border-top: 1px solid var(--wd-border);
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--wd-surface);
+  color: var(--wd-text);
+}
+
+/* Thumbnails ----------------------------------------------------------------------------- */
+
+.wd-sl-list {
+  outline: none;
+  padding: 8px;
+}
+
+.wd-sl-list--rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wd-sl-list--sorter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-content: flex-start;
+  padding: 24px;
+}
+
+.wd-sl-thumb {
+  display: flex;
+  gap: 6px;
+  cursor: default;
+  position: relative;
+}
+
+.wd-sl-list--sorter .wd-sl-thumb {
+  flex-direction: column-reverse;
+}
+
+.wd-sl-thumb-meta {
+  width: 20px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--wd-text-muted);
+}
+
+.wd-sl-list--sorter .wd-sl-thumb-meta {
+  flex-direction: row;
+  width: auto;
+}
+
+.wd-sl-thumb-num.is-hidden {
+  text-decoration: line-through;
+}
+
+.wd-sl-thumb-frame {
+  flex: 1;
+  border: 2px solid transparent;
+  outline: 1px solid var(--wd-border);
+  background: #fff;
+  overflow: hidden;
+}
+
+.wd-sl-thumb.is-selected .wd-sl-thumb-frame {
+  border-color: var(--wd-accent-soft);
+}
+
+.wd-sl-thumb.is-current .wd-sl-thumb-frame {
+  border-color: var(--wd-accent);
+}
+
+.wd-sl-list:focus-visible .wd-sl-thumb.is-current .wd-sl-thumb-frame {
+  outline: 2px solid var(--wd-focus);
+}
+
+.wd-sl-thumb.drop-before::before,
+.wd-sl-thumb.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 26px;
+  right: 0;
+  height: 3px;
+  background: var(--wd-accent);
+}
+
+.wd-sl-thumb.drop-before::before {
+  top: -6px;
+}
+.wd-sl-thumb.drop-after::after {
+  bottom: -6px;
+}
+
+.wd-sl-list--sorter .wd-sl-thumb.drop-before::before,
+.wd-sl-list--sorter .wd-sl-thumb.drop-after::after {
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  height: auto;
+  left: -14px;
+  right: auto;
+}
+
+.wd-sl-list--sorter .wd-sl-thumb.drop-after::after {
+  left: auto;
+  right: -14px;
+}
+
+.wd-sl-sorter,
+.wd-sl-notes-view {
+  flex: 1;
+  overflow: auto;
+  background: var(--wd-bg);
+}
+
+.wd-sl-notes-view {
+  display: flex;
+  justify-content: center;
+  padding: 24px;
+}
+
+.wd-sl-notes-page {
+  width: 560px;
+  min-height: 740px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  padding: 48px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  box-sizing: border-box;
+}
+
+.wd-sl-notes-page-slide {
+  outline: 1px solid #ccc;
+}
+
+.wd-sl-notes-page-text {
+  flex: 1;
+  min-height: 280px;
+  border: 1px dashed #bbb;
+  padding: 8px;
+  font: 14px/1.4 var(--wd-font);
+  resize: none;
+  color: #1f1f1f;
+  background: #fff;
+}
+
+/* Ribbon previews ------------------------------------------------------------------------- */
+
+.wd-sl-theme-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 76px;
+  height: 52px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  text-align: left;
+}
+
+.wd-sl-theme-swatches {
+  display: flex;
+  gap: 2px;
+}
+
+.wd-sl-theme-swatches span {
+  width: 12px;
+  height: 6px;
+}
+
+.wd-sl-theme-name {
+  font-size: 9px;
+}
+
+.wd-sl-gallery-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+}
+
+.wd-sl-gallery-tile--exit svg {
+  color: #c0392b;
+}
+
+.wd-sl-gallery-tile--entrance svg {
+  color: #2e8b57;
+}
+
+.wd-sl-quick-style {
+  display: inline-block;
+  width: 16px;
+  height: 12px;
+  border-style: solid;
+  border-radius: 2px;
+}
+
+.wd-sl-backstage-themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.wd-sl-backstage-theme {
+  border: 1px solid var(--wd-border);
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.wd-sl-backstage-theme span {
+  display: flex;
+  align-items: flex-end;
+  width: 160px;
+  height: 90px;
+  padding: 8px;
+  box-sizing: border-box;
+  font-size: 18px;
+}
+
+/* Slide show --------------------------------------------------------------------------- */
+
+.wd-sl-show {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+  cursor: none;
+}
+
+.wd-sl-show--presenter {
+  cursor: default;
+  background: #1b1b1b;
+  color: #eee;
+}
+
+.wd-sl-show-stage {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+
+.wd-sl-show-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.wd-sl-show-end {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 24px;
+  color: #ddd;
+  font: 16px var(--wd-font);
+  background: #000;
+}
+
+.wd-sl-show-blank {
+  position: absolute;
+  inset: 0;
+}
+
+.wd-sl-show-blank--black {
+  background: #000;
+}
+
+.wd-sl-show-blank--white {
+  background: #fff;
+}
+
+.wd-sl-show-typed {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font: 14px var(--wd-font);
+}
+
+.wd-sl-presenter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--wd-font);
+}
+
+.wd-sl-presenter-bar,
+.wd-sl-presenter-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #262626;
+}
+
+.wd-sl-presenter-nav {
+  justify-content: center;
+}
+
+.wd-sl-presenter button {
+  background: #3a3a3a;
+  color: #eee;
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.wd-sl-presenter-timer {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wd-sl-presenter-spacer {
+  flex: 1;
+}
+
+.wd-sl-presenter-main {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  min-height: 0;
+}
+
+.wd-sl-presenter-current {
+  flex: 1.6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wd-sl-presenter-side {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wd-sl-presenter-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #aaa;
+}
+
+.wd-sl-presenter-next {
+  position: relative;
+  background: #000;
+  outline: 1px solid #444;
+}
+
+.wd-sl-presenter-notes {
+  flex: 1;
+  overflow: auto;
+  font-size: 18px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+/* Print (Export PDF): one slide per page ------------------------------------------------------ */
+
+.wd-sl-print {
+  display: none;
+}
+
+@media print {
+  body > *:not(.wd-sl-print) {
+    display: none !important;
+  }
+
+  .wd-sl-print {
+    display: block;
+  }
+
+  .wd-sl-print-page {
+    break-after: page;
+    page-break-after: always;
+    overflow: hidden;
+  }
+
+  .wd-sl-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .wd-sl-print-page .wd-sl-slide {
+    width: 100%;
+    height: 100%;
+  }
+}

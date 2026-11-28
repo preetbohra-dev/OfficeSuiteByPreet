@@ -16,3 +16,6 @@ export * from './xlsx/writer';
 export * from './pptx/model';
 export * from './pptx/reader';
 export * from './pptx/writer';
+export * from './pptx/deck-model';
+export * from './pptx/deck-reader';
+export * from './pptx/deck-writer';

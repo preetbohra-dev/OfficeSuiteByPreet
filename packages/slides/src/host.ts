@@ -1,0 +1,18 @@
+/** A file handed to the editor. `data` is empty (or absent) for a new presentation. */
+export interface EditorFile {
+  name: string;
+  data: Uint8Array;
+}
+
+/** What the desktop shell provides to an editor window. */
+export interface EditorHost {
+  platform: 'mac' | 'windows';
+  /**
+   * Save the bytes. format is the file extension (e.g. 'pptx'). saveAs forces a Save As
+   * dialog. Resolves to the saved file name, or undefined if cancelled.
+   */
+  save(data: Uint8Array, format: string, opts: { saveAs: boolean }): Promise<string | undefined>;
+  setTitle(title: string): void;
+  setDirty(dirty: boolean): void;
+  print(): void;
+}
