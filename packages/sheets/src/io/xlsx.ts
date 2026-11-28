@@ -13,6 +13,7 @@ import {
 import { formatFormula, isError, parse, translateReferences } from '@workdeck/formula';
 import { cellKey, formatRange, keyCol, keyRow, parseRange, type CellRange } from '../model/address';
 import { checkFormula, SpreadsheetDocument } from '../model/document';
+import { literalText, unmarkLiteral } from '../model/numberFormat';
 import type { CondRule, CondStyle, Sheet } from '../model/sheet';
 import { styleId, type BorderLineStyle, type BorderSide, type CellStyle } from '../model/style';
 
@@ -217,7 +218,7 @@ export function readWorkbook(data: Uint8Array): SpreadsheetDocument {
       }
       const v = cell.value;
       if (v === null || v === '') continue;
-      sheet.cells.set(k, typeof v === 'object' ? v.error : v);
+      sheet.cells.set(k, typeof v === 'object' ? v.error : typeof v === 'string' ? literalText(v) : v);
     }
     for (const ref of xs.merges ?? []) {
       const r = parseRange(ref);
@@ -346,7 +347,8 @@ export function writeWorkbook(doc: SpreadsheetDocument, activeSheet = 0): Uint8A
       } else if (input === undefined) {
         if (style) put(row, col, { value: null, style });
       } else {
-        put(row, col, style ? { value: input, style } : input);
+        const value = unmarkLiteral(input);
+        put(row, col, style ? { value, style } : value);
       }
     }
     const columns: XlsxColumn[] = [];

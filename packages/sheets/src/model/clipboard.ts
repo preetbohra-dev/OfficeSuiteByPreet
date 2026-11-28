@@ -1,6 +1,6 @@
 import type { CellPos, CellRange } from './address';
 import { translateFormula, type SpreadsheetDocument } from './document';
-import { parseUserInput, type CellInput } from './numberFormat';
+import { literalText, parseUserInput, type CellInput } from './numberFormat';
 import type { Sheet } from './sheet';
 import { mergeStyles, type CellStyle } from './style';
 
@@ -271,7 +271,8 @@ function clipFromGrid(grid: string[][], styles?: (CellStyle | undefined)[][]): C
       const text = line[c] ?? '';
       const parsed = parseUserInput(text);
       // Formulas from other apps arrive as text; keep them as text.
-      const input = typeof parsed.input === 'string' && parsed.input.startsWith('=') ? text : parsed.input;
+      const input =
+        typeof parsed.input === 'string' && parsed.input.startsWith('=') ? literalText(text) : parsed.input;
       const base = styles?.[r]?.[c];
       const style = parsed.impliedFormat ? { ...base, numFmt: parsed.impliedFormat } : base;
       return { input, value: input, text, style };

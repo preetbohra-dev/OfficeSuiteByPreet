@@ -275,7 +275,7 @@ function adjustSection(section: string, delta: number): string {
   const masks: string[] = [];
   const masked = section.replace(/"[^"]*"|\\./g, (m) => {
     masks.push(m);
-    return `\u0001${masks.length - 1}\u0001`;
+    return String.fromCharCode(0xe000 + masks.length - 1);
   });
   const re = /([#0?,]*[0#?])(\.([0#?]*))?/;
   const m = re.exec(masked);
@@ -287,7 +287,7 @@ function adjustSection(section: string, delta: number): string {
   else if (frac.length > 1) next = `${intPart}.${frac.slice(0, -1)}`;
   else next = intPart;
   const out = masked.slice(0, m.index) + next + masked.slice(m.index + m[0].length);
-  return out.replace(/\u0001(\d+)\u0001/g, (_x, i: string) => masks[Number(i)]!);
+  return out.replace(/[-]/g, (ch) => masks[ch.charCodeAt(0) - 0xe000]!);
 }
 
 /** Increase (+1) or decrease (-1) the decimals of a format, Excel style. */
@@ -317,13 +317,29 @@ export interface ParsedInput {
   impliedFormat?: string;
 }
 
+/**
+ * Text that starts with `=` but is not a formula (typed with an apostrophe, imported from
+ * CSV) is stored with this marker so the engine does not evaluate it.
+ */
+export const LITERAL_MARK = '';
+
+/** Stores text as a literal, marking it when it would otherwise read as a formula. */
+export function literalText(text: string): string {
+  return text.startsWith('=') && text.length > 1 ? LITERAL_MARK + text : text;
+}
+
+/** Strips the literal marker from a stored value. */
+export function unmarkLiteral<T>(v: T): T {
+  return (typeof v === 'string' && v.startsWith(LITERAL_MARK) ? v.slice(1) : v) as T;
+}
+
 const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /** Converts typed text into a cell value, the way Excel does on Enter. */
 export function parseUserInput(text: string, format?: string): ParsedInput {
   if (text === '') return { input: null };
-  if (text.startsWith("'")) return { input: text.slice(1) };
-  if (isTextFormat(format)) return { input: text };
+  if (text.startsWith("'")) return { input: literalText(text.slice(1)) };
+  if (isTextFormat(format)) return { input: literalText(text) };
   if (text.startsWith('=') && text.length > 1) return { input: text };
   const t = text.trim();
   if (/^true$/i.test(t)) return { input: true };
@@ -350,6 +366,7 @@ export function editTextFor(value: CellInput | null, format?: string): string {
   if (value === null) return '';
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   if (typeof value === 'string') {
+    if (value.startsWith(LITERAL_MARK)) return "'" + value.slice(1);
     if (value.startsWith('=')) return value;
     // Text that would otherwise parse as something else keeps its apostrophe.
     const reparsed = parseUserInput(value, format).input;

@@ -30,6 +30,7 @@ import {
   formatValue,
   parseUserInput,
   type CellInput,
+  unmarkLiteral,
   type DisplayValue,
 } from './numberFormat';
 import { Sheet } from './sheet';
@@ -222,8 +223,11 @@ export class SpreadsheetDocument {
   }
 
   getValue(sheet: Sheet, row: number, col: number): Scalar {
-    if (this.calcMode === 'automatic') return this.engine.getValue(sheet.name, row, col);
-    return this.engine.source.getValue(sheet.name, row, col);
+    const v =
+      this.calcMode === 'automatic'
+        ? this.engine.getValue(sheet.name, row, col)
+        : this.engine.source.getValue(sheet.name, row, col);
+    return typeof v === 'string' ? unmarkLiteral(v) : v;
   }
 
   /** Effective style: sheet default, then column, then row, then cell. */
@@ -356,8 +360,9 @@ export class SpreadsheetDocument {
     const apply = (v: Sheet[K]) => {
       const s = this.sheetById(id);
       if (!s) return;
+      const prev = s[key];
       s[key] = v;
-      if (key === 'filterHidden') this.syncFilterRows(s, before as Set<number>, v as Set<number>);
+      if (key === 'filterHidden') this.syncFilterRows(s, prev as Set<number>, v as Set<number>);
       this.touch();
     };
     apply(value);

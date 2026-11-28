@@ -1,7 +1,7 @@
 import { cellKey, keyCol, keyRow } from '../model/address';
 import { parseDelimited } from '../model/clipboard';
 import { SpreadsheetDocument } from '../model/document';
-import { parseUserInput } from '../model/numberFormat';
+import { literalText, parseUserInput } from '../model/numberFormat';
 import type { Sheet } from '../model/sheet';
 import { patchStyle } from '../model/style';
 
@@ -49,7 +49,7 @@ export function loadDelimited(doc: SpreadsheetDocument, sheet: Sheet, text: stri
       const parsed = parseUserInput(field);
       // CSV formulas are kept as text, never evaluated (prevents formula injection).
       const input =
-        typeof parsed.input === 'string' && parsed.input.startsWith('=') ? field : parsed.input;
+        typeof parsed.input === 'string' && parsed.input.startsWith('=') ? literalText(field) : parsed.input;
       if (input === null) return;
       sheet.cells.set(cellKey(r, c), input);
       if (parsed.impliedFormat) {
