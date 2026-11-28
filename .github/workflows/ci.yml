@@ -1,6 +1,6 @@
 name: CI
 
-# Format, lint, type-check and unit tests on both systems Workdeck ships for.
+# Format, lint, type-check, unit tests and the real app end to end, on both systems Workdeck ships for.
 on:
   pull_request:
   push:
@@ -28,3 +28,10 @@ jobs:
       - name: licenses
         run: npm run licenses
       - run: npm run check
+      - name: The app starts and opens files
+        run: npm run e2e -w @workdeck/desktop
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.os }}
+          path: apps/desktop/test-results

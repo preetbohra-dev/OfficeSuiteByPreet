@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": [],
+    "outDir": "dist/web",
+    "tsBuildInfoFile": "dist/web.tsbuildinfo"
+  },
+  "include": ["src/renderer/src", "src/shared"]
+}

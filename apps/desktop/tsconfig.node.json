@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "outDir": "dist/node",
+    "tsBuildInfoFile": "dist/node.tsbuildinfo"
+  },
+  "include": [
+    "electron.vite.config.ts",
+    "playwright.config.ts",
+    "e2e",
+    "src/main",
+    "src/preload",
+    "src/shared"
+  ]
+}

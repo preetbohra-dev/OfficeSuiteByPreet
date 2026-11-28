@@ -1,0 +1,37 @@
+import type { DocumentKind, OpenedFile, RecentFile, WindowTarget } from './documents';
+
+/** The bridge the preload script exposes to the renderer as `window.workdeck`. */
+export interface WorkdeckApi {
+  platform: 'mac' | 'windows' | 'linux';
+  version: string;
+  /** Opens a new window for a new or existing document. */
+  openWindow(target: WindowTarget): Promise<void>;
+  /** Shows the native Open dialog; opens each picked file in its own window. */
+  showOpenDialog(kind?: DocumentKind): Promise<void>;
+  /** Reads a file the user has picked or opened before. */
+  readFile(path: string): Promise<OpenedFile>;
+  /** Shows the native Save As dialog. Resolves with the chosen path, or undefined. */
+  showSaveDialog(kind: DocumentKind, defaultName: string): Promise<string | undefined>;
+  /** Writes a file the user picked through Save As or opened before. */
+  writeFile(path: string, data: Uint8Array): Promise<void>;
+  listRecent(): Promise<RecentFile[]>;
+  setPinned(path: string, pinned: boolean): Promise<RecentFile[]>;
+  removeRecent(path: string): Promise<RecentFile[]>;
+  revealInFolder(path: string): Promise<void>;
+  setTitle(title: string): void;
+  /** Called with a menu command id (e.g. "file.save") chosen from the native menu. */
+  onMenuCommand(listener: (command: string) => void): () => void;
+}
+
+export const IPC = {
+  openWindow: 'workdeck:open-window',
+  showOpenDialog: 'workdeck:show-open-dialog',
+  readFile: 'workdeck:read-file',
+  showSaveDialog: 'workdeck:show-save-dialog',
+  writeFile: 'workdeck:write-file',
+  listRecent: 'workdeck:list-recent',
+  setPinned: 'workdeck:set-pinned',
+  removeRecent: 'workdeck:remove-recent',
+  revealInFolder: 'workdeck:reveal-in-folder',
+  menuCommand: 'workdeck:menu-command',
+} as const;

@@ -1,0 +1,119 @@
+export type DocumentKind = 'writer' | 'sheets' | 'slides';
+
+export interface AppInfo {
+  name: string;
+  kind: DocumentKind;
+  label: string;
+  newLabel: string;
+  extensions: string[];
+}
+
+export const APPS: Record<DocumentKind, AppInfo> = {
+  writer: {
+    name: 'Writer',
+    kind: 'writer',
+    label: 'Document',
+    newLabel: 'Blank document',
+    extensions: ['docx', 'odt', 'rtf', 'txt', 'md'],
+  },
+  sheets: {
+    name: 'Sheets',
+    kind: 'sheets',
+    label: 'Workbook',
+    newLabel: 'Blank workbook',
+    extensions: ['xlsx', 'ods', 'csv', 'tsv'],
+  },
+  slides: {
+    name: 'Slides',
+    kind: 'slides',
+    label: 'Presentation',
+    newLabel: 'Blank presentation',
+    extensions: ['pptx', 'odp'],
+  },
+};
+
+export const DOCUMENT_KINDS = Object.keys(APPS) as DocumentKind[];
+
+export function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+export function dirName(path: string): string {
+  const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return i > 0 ? path.slice(0, i) : '';
+}
+
+export function extensionOf(path: string): string {
+  const name = baseName(path);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+/** Which app opens a file, by extension. Undefined for files Workdeck does not open. */
+export function kindFromPath(path: string): DocumentKind | undefined {
+  const ext = extensionOf(path);
+  return DOCUMENT_KINDS.find((kind) => APPS[kind].extensions.includes(ext));
+}
+
+/** Windows and macOS file systems are case-insensitive by default. */
+export function samePath(a: string, b: string): boolean {
+  return a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase();
+}
+
+export interface RecentFile {
+  path: string;
+  name: string;
+  kind: DocumentKind;
+  /** Epoch milliseconds. */
+  openedAt: number;
+  pinned?: boolean;
+}
+
+export const RECENT_LIMIT = 50;
+
+/** Moves `path` to the top of the list without duplicates, keeping its pin. */
+export function addRecent(list: RecentFile[], path: string, now: number): RecentFile[] {
+  const kind = kindFromPath(path);
+  if (!kind) return list;
+  const existing = list.find((f) => samePath(f.path, path));
+  const entry: RecentFile = { path, name: baseName(path), kind, openedAt: now };
+  if (existing?.pinned) entry.pinned = true;
+  const rest = list.filter((f) => !samePath(f.path, path));
+  return [entry, ...rest].slice(0, RECENT_LIMIT);
+}
+
+/** Pinned first, then most recently opened. */
+export function sortRecent(list: RecentFile[]): RecentFile[] {
+  return [...list].sort(
+    (a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.openedAt - a.openedAt,
+  );
+}
+
+export interface OpenedFile {
+  path: string;
+  name: string;
+  kind: DocumentKind;
+  data: Uint8Array;
+}
+
+/** What a window shows. `path` is absent for a new, unsaved document. */
+export interface WindowTarget {
+  view: 'home' | DocumentKind;
+  path?: string;
+}
+
+export function targetToQuery(target: WindowTarget): Record<string, string> {
+  const query: Record<string, string> = { view: target.view };
+  if (target.path) query.path = target.path;
+  return query;
+}
+
+export function targetFromSearch(search: string): WindowTarget {
+  const params = new URLSearchParams(search);
+  const view = params.get('view');
+  const path = params.get('path') ?? undefined;
+  if (view === 'writer' || view === 'sheets' || view === 'slides') {
+    return path ? { view, path } : { view };
+  }
+  return { view: 'home' };
+}

@@ -1,0 +1,30 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC, type WorkdeckApi } from '../shared/api';
+
+const platform =
+  process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux';
+
+const api: WorkdeckApi = {
+  platform,
+  version: process.argv.find((arg) => arg.startsWith('--workdeck-version='))?.split('=')[1] ?? '',
+  openWindow: (target) => ipcRenderer.invoke(IPC.openWindow, target),
+  showOpenDialog: (kind) => ipcRenderer.invoke(IPC.showOpenDialog, kind),
+  readFile: (path) => ipcRenderer.invoke(IPC.readFile, path),
+  showSaveDialog: (kind, name) => ipcRenderer.invoke(IPC.showSaveDialog, kind, name),
+  writeFile: (path, data) => ipcRenderer.invoke(IPC.writeFile, path, data),
+  listRecent: () => ipcRenderer.invoke(IPC.listRecent),
+  setPinned: (path, pinned) => ipcRenderer.invoke(IPC.setPinned, path, pinned),
+  removeRecent: (path) => ipcRenderer.invoke(IPC.removeRecent, path),
+  revealInFolder: (path) => ipcRenderer.invoke(IPC.revealInFolder, path),
+  // Electron mirrors the page title onto the window title.
+  setTitle: (title) => {
+    document.title = title;
+  },
+  onMenuCommand: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, command: string) => listener(command);
+    ipcRenderer.on(IPC.menuCommand, handler);
+    return () => ipcRenderer.off(IPC.menuCommand, handler);
+  },
+};
+
+contextBridge.exposeInMainWorld('workdeck', api);
