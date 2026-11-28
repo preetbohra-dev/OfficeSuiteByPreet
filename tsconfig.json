@@ -5,6 +5,7 @@
     { "path": "packages/formats-ooxml" },
     { "path": "packages/formula" },
     { "path": "packages/ui" },
+    { "path": "packages/writer-layout" },
     { "path": "apps/desktop" }
   ]
 }
