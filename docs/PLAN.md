@@ -202,6 +202,7 @@ Releases are **not code-signed or notarized**. This keeps the project free to bu
 - **Publish:** pushing a `v*` tag builds, tests the packaged app, and creates a GitHub Release with the files. Manual runs and `desktop-*` branches build without releasing, for testing installers.
 - **First-run warnings**, documented in the README:
   - Windows: on the SmartScreen window choose **More info**, then **Run anyway**.
+  - Windows 11 with **Smart App Control** on blocks unsigned apps with no override. Verified 2026-11-27: the packaged `Workdeck.exe` is blocked on such a PC. Decision: stay unsigned and document it; affected users must turn Smart App Control off (Windows cannot turn it back on without a reset). Signing (e.g. Azure Trusted Signing) is the only fix and can be added to `release.yml` later.
   - Mac: drag Workdeck to Applications and open it. When macOS refuses, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
 - **Updates:** Workdeck checks GitHub Releases for a newer version (can be turned off).
   - Windows: electron-updater downloads and installs the update in place; this works for unsigned NSIS builds.
@@ -211,15 +212,15 @@ Releases are **not code-signed or notarized**. This keeps the project free to bu
 
 ## 8. Risks
 
-| Risk                         | Impact                                               | Mitigation                                                                  |
-| ---------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| Format fidelity gaps         | Users bounce after one broken file                   | Corpus-driven CI gate; preserve unknown XML; metric-compatible fonts        |
-| Pagination engine complexity | Writer schedule slips                                | Start layout engine in Phase 0 spike; keep model/layout separate            |
-| Unsigned-app warnings        | Some users stop at the SmartScreen/Gatekeeper prompt | Clear README and download-page instructions with screenshots                |
-| Electron memory footprint    | Feels heavy vs native                                | Lazy-load apps, share one renderer per app type, profile early              |
-| Licence contamination        | Can't ship under Apache-2.0                          | Only MIT/BSD/Apache-compatible deps; licence check in CI                    |
-| Trademark                    | Legal trouble                                        | No Microsoft names/logos/icons; "opens Microsoft Office files" wording only |
-| Scope creep                  | Nothing ships                                        | Phase gates; each app releasable alone                                      |
+| Risk                         | Impact                                                                                           | Mitigation                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Format fidelity gaps         | Users bounce after one broken file                                                               | Corpus-driven CI gate; preserve unknown XML; metric-compatible fonts             |
+| Pagination engine complexity | Writer schedule slips                                                                            | Start layout engine in Phase 0 spike; keep model/layout separate                 |
+| Unsigned-app warnings        | Some users stop at the SmartScreen/Gatekeeper prompt; Smart App Control PCs cannot run it at all | Clear README instructions; add Windows signing if Smart App Control users matter |
+| Electron memory footprint    | Feels heavy vs native                                                                            | Lazy-load apps, share one renderer per app type, profile early                   |
+| Licence contamination        | Can't ship under Apache-2.0                                                                      | Only MIT/BSD/Apache-compatible deps; licence check in CI                         |
+| Trademark                    | Legal trouble                                                                                    | No Microsoft names/logos/icons; "opens Microsoft Office files" wording only      |
+| Scope creep                  | Nothing ships                                                                                    | Phase gates; each app releasable alone                                           |
 
 ## 9. Open items
 
