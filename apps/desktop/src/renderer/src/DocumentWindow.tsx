@@ -1,10 +1,13 @@
+import { UiDemo } from '@workdeck/ui';
+import '@workdeck/ui/styles.css';
 import { useEffect, useState } from 'react';
 import { APPS, type DocumentKind, type OpenedFile } from '../../shared/documents';
 import { AppIcon } from './AppIcon';
 
 /**
- * Placeholder document window until each app's editor lands. Proves the file round
- * trip: the file is read through the approved-path bridge and its size shown.
+ * Placeholder document window until each app's editor lands: the shared ribbon chrome
+ * from @workdeck/ui, plus a notice that proves the file round trip (the file is read
+ * through the approved-path bridge and its size shown).
  */
 export function DocumentWindow({ kind, path }: { kind: DocumentKind; path?: string }) {
   const app = APPS[kind];
@@ -25,22 +28,24 @@ export function DocumentWindow({ kind, path }: { kind: DocumentKind; path?: stri
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [app, path]);
 
+  const platform = window.workdeck.platform === 'mac' ? 'mac' : 'windows';
+
   return (
     <div className={`doc-window doc-window--${kind}`}>
-      <header className="doc-window__titlebar">
-        <AppIcon kind={kind} size={20} />
-        <span>{file?.name ?? (path ? 'Opening…' : `${app.label}1`)}</span>
-      </header>
-      <main className="doc-window__body">
+      <div className="doc-window__notice" role={error ? 'alert' : 'status'}>
+        <AppIcon kind={kind} size={16} />
         {error ? (
-          <p role="alert">Workdeck could not open this file: {error}</p>
+          <span>Workdeck could not open this file: {error}</span>
         ) : (
-          <p>
+          <span>
             Workdeck {app.name} is coming soon.
             {file && ` ${file.name} opened (${file.data.byteLength.toLocaleString()} bytes).`}
-          </p>
+          </span>
         )}
-      </main>
+      </div>
+      <div className="doc-window__chrome">
+        <UiDemo platform={platform} />
+      </div>
     </div>
   );
 }

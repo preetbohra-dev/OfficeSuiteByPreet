@@ -5,5 +5,13 @@
     "outDir": "dist/web",
     "tsBuildInfoFile": "dist/web.tsbuildinfo"
   },
-  "include": ["src/renderer/src", "src/shared"]
+  "include": ["src/renderer/src", "src/shared"],
+  "references": [
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/ui"
+    }
+  ]
 }
