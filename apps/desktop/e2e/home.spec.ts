@@ -16,9 +16,11 @@ test.afterEach(async () => {
   rmSync(userData, { recursive: true, force: true });
 });
 
+/** Runs the dev build, or the packaged app when WORKDECK_EXECUTABLE points at it. */
 function launch(...files: string[]) {
+  const executablePath = process.env.WORKDECK_EXECUTABLE;
   return electron.launch({
-    args: [appDir, ...files],
+    ...(executablePath ? { executablePath, args: files } : { args: [appDir, ...files] }),
     cwd: appDir,
     env: { ...process.env, WORKDECK_USER_DATA: userData },
   });

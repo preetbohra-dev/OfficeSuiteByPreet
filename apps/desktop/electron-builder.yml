@@ -8,6 +8,7 @@ files:
   - out/**/*
   - package.json
 asar: true
+artifactName: Workdeck-${version}-${os}-${arch}.${ext}
 fileAssociations:
   - ext: docx
     name: Word Document
@@ -56,6 +57,4 @@ mac:
   notarize: false
 dmg:
   artifactName: Workdeck-${version}-Mac.${ext}
-zip:
-  artifactName: Workdeck-${version}-${os}.${ext}
 publish: null
