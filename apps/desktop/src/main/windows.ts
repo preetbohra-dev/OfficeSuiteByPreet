@@ -1,8 +1,16 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 import { join } from 'node:path';
 import { samePath, targetToQuery, type WindowTarget } from '../shared/documents';
 
 const targets = new Map<number, WindowTarget>();
+const dirty = new Set<number>();
+
+/** Marks a window as having unsaved changes (macOS also shows the dot in the close button). */
+export function setDirty(window: BrowserWindow, isDirty: boolean): void {
+  if (isDirty) dirty.add(window.id);
+  else dirty.delete(window.id);
+  if (process.platform === 'darwin') window.setDocumentEdited(isDirty);
+}
 
 export function targetOf(window: BrowserWindow): WindowTarget | undefined {
   return targets.get(window.id);
@@ -42,7 +50,22 @@ export function openWindow(target: WindowTarget): BrowserWindow {
   });
   targets.set(window.id, target);
   const id = window.id;
-  window.on('closed', () => targets.delete(id));
+  window.on('closed', () => {
+    targets.delete(id);
+    dirty.delete(id);
+  });
+  window.on('close', (event) => {
+    if (!dirty.has(id)) return;
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      buttons: ['Close Without Saving', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      message: `Close "${window.getTitle()}" without saving?`,
+      detail: 'Your changes since the last save will be lost.',
+    });
+    if (choice === 1) event.preventDefault();
+  });
   window.once('ready-to-show', () => window.show());
 
   // Links open in the user's browser; the app never navigates away from itself.

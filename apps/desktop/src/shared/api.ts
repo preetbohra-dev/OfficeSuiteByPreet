@@ -19,6 +19,8 @@ export interface WorkdeckApi {
   removeRecent(path: string): Promise<RecentFile[]>;
   revealInFolder(path: string): Promise<void>;
   setTitle(title: string): void;
+  /** Tells the app whether this window has unsaved changes, so closing it asks first. */
+  setDirty(dirty: boolean): void;
   /** Called with a menu command id (e.g. "file.save") chosen from the native menu. */
   onMenuCommand(listener: (command: string) => void): () => void;
 }
@@ -33,5 +35,6 @@ export const IPC = {
   setPinned: 'workdeck:set-pinned',
   removeRecent: 'workdeck:remove-recent',
   revealInFolder: 'workdeck:reveal-in-folder',
+  setDirty: 'workdeck:set-dirty',
   menuCommand: 'workdeck:menu-command',
 } as const;

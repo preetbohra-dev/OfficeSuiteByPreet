@@ -36,13 +36,25 @@ export function buildMenu(actions: MenuActions): void {
           click: () => actions.home(),
         },
         { type: 'separator' },
-        { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => send('file.save') },
+        // Editors handle these keys themselves, so the menu shows them without taking them.
+        {
+          label: 'Save',
+          accelerator: 'CmdOrCtrl+S',
+          registerAccelerator: false,
+          click: () => send('file.save'),
+        },
         {
           label: 'Save As…',
-          accelerator: 'CmdOrCtrl+Shift+S',
+          accelerator: isMac ? 'Cmd+Shift+S' : 'F12',
+          registerAccelerator: false,
           click: () => send('file.saveAs'),
         },
-        { label: 'Print…', accelerator: 'CmdOrCtrl+P', click: () => send('file.print') },
+        {
+          label: 'Print…',
+          accelerator: 'CmdOrCtrl+P',
+          registerAccelerator: false,
+          click: () => send('file.print'),
+        },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit', label: 'Exit' },
       ],
@@ -66,8 +78,9 @@ export function buildMenu(actions: MenuActions): void {
       role: 'help',
       submenu: [
         {
-          label: 'Command Palette',
-          accelerator: 'CmdOrCtrl+Shift+P',
+          label: 'Tell Me What You Want to Do',
+          accelerator: 'Alt+Q',
+          registerAccelerator: false,
           click: () => send('app.commandPalette'),
         },
       ],

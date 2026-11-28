@@ -20,6 +20,7 @@ const api: WorkdeckApi = {
   setTitle: (title) => {
     document.title = title;
   },
+  setDirty: (dirty) => ipcRenderer.send(IPC.setDirty, dirty),
   onMenuCommand: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, command: string) => listener(command);
     ipcRenderer.on(IPC.menuCommand, handler);
