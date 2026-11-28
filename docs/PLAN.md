@@ -17,14 +17,14 @@ Core requirements:
 
 ### Decisions made
 
-| Decision | Choice |
-|---|---|
-| Product name | **Workdeck** |
-| Licence | Open source, **Apache-2.0** |
-| Storage | **Local files only** — no cloud, no sync, no accounts |
-| Mail & Calendar | **Out of scope** |
-| Code signing | **None** — unsigned releases, same as MeetingScribe (§7) |
-| Shell | Electron (installable app, not a web app) |
+| Decision        | Choice                                                   |
+| --------------- | -------------------------------------------------------- |
+| Product name    | **Workdeck**                                             |
+| Licence         | Open source, **Apache-2.0**                              |
+| Storage         | **Local files only** — no cloud, no sync, no accounts    |
+| Mail & Calendar | **Out of scope**                                         |
+| Code signing    | **None** — unsigned releases, same as MeetingScribe (§7) |
+| Shell           | Electron (installable app, not a web app)                |
 
 ### Honest scope note
 
@@ -38,14 +38,14 @@ Office has 35+ years of features. Full parity on day one is not realistic. The s
 
 ## 2. Apps
 
-| App | Replaces | Priority |
-|---|---|---|
-| **Workdeck Writer** | Word | P0 |
-| **Workdeck Sheets** | Excel | P0 |
-| **Workdeck Slides** | PowerPoint | P0 |
-| **Workdeck PDF** | Acrobat-style viewer/annotator/editor | P1 |
-| **Workdeck Notes** | OneNote | P2 |
-| **Workdeck Base** | Access | P3 (only if users ask) |
+| App                 | Replaces                              | Priority               |
+| ------------------- | ------------------------------------- | ---------------------- |
+| **Workdeck Writer** | Word                                  | P0                     |
+| **Workdeck Sheets** | Excel                                 | P0                     |
+| **Workdeck Slides** | PowerPoint                            | P0                     |
+| **Workdeck PDF**    | Acrobat-style viewer/annotator/editor | P1                     |
+| **Workdeck Notes**  | OneNote                               | P2                     |
+| **Workdeck Base**   | Access                                | P3 (only if users ask) |
 
 Mail and calendar (Outlook) are deliberately **not** part of Workdeck.
 
@@ -64,7 +64,7 @@ All apps live in one installed application with a shared Home screen (new docume
 
 ### 3.2 Monorepo
 
-`pnpm` workspaces + Turborepo.
+npm workspaces (ships with Node, no extra tool to install; electron-builder handles it without the hoisting workarounds pnpm needs). TypeScript project references for type-checking. Turborepo can be added later if builds get slow.
 
 ```
 apps/
@@ -87,15 +87,15 @@ docs/
 
 ### 3.3 Engines
 
-| Area | Approach | Notes |
-|---|---|---|
-| Writer model/editing | ProseMirror document model + custom **paginated layout engine** | ProseMirror handles editing, schema, transactions. Pagination (pages, headers/footers, columns, footnotes, widow/orphan, floating images) is our own code. This is the biggest single engineering item. |
-| Sheets grid | Custom **canvas renderer** with virtualised rows/cols | DOM grids die past ~50k cells. Target: smooth scroll on 1M rows × 16k cols. |
-| Formula engine | **Own engine**, function implementations seeded from Formula.js (MIT) | HyperFormula is GPLv3/commercial and incompatible with Apache-2.0 distribution. Own engine also gives exact Excel semantics (dynamic arrays, `LET`, `LAMBDA`, error propagation). |
-| Slides | Canvas/SVG scene graph, shared text engine with Writer | Animations and transitions via Web Animations API in the player. |
-| OOXML | Own reader/writer on top of a streaming zip + XML lib | ExcelJS (MIT) and PptxGenJS (MIT) are useful references, but round-trip preservation of unknown XML needs our own layer. Rule: **never drop XML we don't understand** — store and re-emit it. |
-| PDF | pdf.js (Apache-2.0) for render; own export from layout engines | Export from our layout so PDF matches the screen. |
-| Fonts | Bundle metric-compatible fonts (Carlito ≈ Calibri, Caladea ≈ Cambria, Liberation ≈ Arial/Times/Courier) | Without these, Office documents re-flow and page counts change. |
+| Area                 | Approach                                                                                                | Notes                                                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Writer model/editing | ProseMirror document model + custom **paginated layout engine**                                         | ProseMirror handles editing, schema, transactions. Pagination (pages, headers/footers, columns, footnotes, widow/orphan, floating images) is our own code. This is the biggest single engineering item. |
+| Sheets grid          | Custom **canvas renderer** with virtualised rows/cols                                                   | DOM grids die past ~50k cells. Target: smooth scroll on 1M rows × 16k cols.                                                                                                                             |
+| Formula engine       | **Own engine**, function implementations seeded from Formula.js (MIT)                                   | HyperFormula is GPLv3/commercial and incompatible with Apache-2.0 distribution. Own engine also gives exact Excel semantics (dynamic arrays, `LET`, `LAMBDA`, error propagation).                       |
+| Slides               | Canvas/SVG scene graph, shared text engine with Writer                                                  | Animations and transitions via Web Animations API in the player.                                                                                                                                        |
+| OOXML                | Own reader/writer on top of a streaming zip + XML lib                                                   | ExcelJS (MIT) and PptxGenJS (MIT) are useful references, but round-trip preservation of unknown XML needs our own layer. Rule: **never drop XML we don't understand** — store and re-emit it.           |
+| PDF                  | pdf.js (Apache-2.0) for render; own export from layout engines                                          | Export from our layout so PDF matches the screen.                                                                                                                                                       |
+| Fonts                | Bundle metric-compatible fonts (Carlito ≈ Calibri, Caladea ≈ Cambria, Liberation ≈ Arial/Times/Courier) | Without these, Office documents re-flow and page counts change.                                                                                                                                         |
 
 ### 3.4 UI system
 
@@ -124,8 +124,9 @@ docs/
 Time estimates assume one developer working with Claude Code. Each phase ends with a usable release.
 
 ### Phase 0 — Foundation (≈ 4 weeks)
+
 - Monorepo, lint/format, strict TS, Vitest, Playwright-for-Electron.
-- Node `.gitignore` (current one is a Python template).
+- Node `.gitignore`, Prettier, EditorConfig, LF line endings.
 - Electron shell: Home screen, recent local files, multi-window, native menus, native file dialogs.
 - `packages/ui`: ribbon, backstage, QAT, status bar, theme, command palette skeleton.
 - `packages/core`: command registry, undo/redo stack, shortcut map, settings store.
@@ -134,6 +135,7 @@ Time estimates assume one developer working with Claude Code. Each phase ends wi
 - Open-source hygiene: `CONTRIBUTING.md`, issue/PR templates, `CODE_OF_CONDUCT.md`, dependency licence check in CI.
 
 ### Phase 1 — Writer MVP (≈ 10–12 weeks)
+
 - Text formatting, paragraph styles, lists, tables, images, page setup, headers/footers, page numbers.
 - Pagination layout engine.
 - Find & replace, spell check (Hunspell dictionaries), word count.
@@ -142,6 +144,7 @@ Time estimates assume one developer working with Claude Code. Each phase ends wi
 - Fidelity corpus: first 200 real `.docx` files, pixel-diff against reference renders.
 
 ### Phase 2 — Sheets MVP (≈ 10–12 weeks)
+
 - Canvas grid, multiple sheets, cell formatting, number formats, freeze panes, merge, autofill.
 - Formula engine: top ~150 Excel functions, dependency graph, incremental recalc.
 - Sort, filter, conditional formatting, data validation.
@@ -149,12 +152,14 @@ Time estimates assume one developer working with Claude Code. Each phase ends wi
 - `.xlsx` and `.csv` open/save.
 
 ### Phase 3 — Slides MVP (≈ 8–10 weeks)
+
 - Slide editor, layouts, masters, themes, shapes, text boxes, images, tables, charts (reuse Sheets charts).
 - Slide sorter, presenter view with notes and timer, slideshow on second display.
 - Transitions and basic animations.
 - `.pptx` open/save; export PDF.
 
 ### Phase 4 — Fidelity & depth (≈ 8 weeks focused, then ongoing)
+
 - Writer: track changes, comments, footnotes/endnotes, TOC, section breaks, columns, SmartArt (render), equations (OMML ↔ MathML).
 - Sheets: pivot tables, named ranges, dynamic arrays, `XLOOKUP`/`LET`/`LAMBDA`, 400+ functions.
 - Slides: SmartArt, full animation set, media embedding.
@@ -162,12 +167,14 @@ Time estimates assume one developer working with Claude Code. Each phase ends wi
 - Corpus grows to 2,000+ files; fidelity score is a release gate.
 
 ### Phase 5 — PDF, search, history, AI (≈ 8–10 weeks)
+
 - PDF app: view, annotate, fill forms, sign, page ops, text edit.
 - Universal local search.
 - Version history.
 - AI assistant pane across apps (BYO key or local model).
 
 ### Phase 6 — Notes & long tail
+
 - Notes: notebooks/sections/pages stored as local files, free-form canvas, ink, OneNote import (best effort).
 - Macro recorder + JS scripting API, VBA translation.
 - Mail merge (from local data sources), citations/bibliography.
@@ -204,15 +211,15 @@ Releases are **not code-signed or notarized**. This keeps the project free to bu
 
 ## 8. Risks
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Format fidelity gaps | Users bounce after one broken file | Corpus-driven CI gate; preserve unknown XML; metric-compatible fonts |
-| Pagination engine complexity | Writer schedule slips | Start layout engine in Phase 0 spike; keep model/layout separate |
-| Unsigned-app warnings | Some users stop at the SmartScreen/Gatekeeper prompt | Clear README and download-page instructions with screenshots |
-| Electron memory footprint | Feels heavy vs native | Lazy-load apps, share one renderer per app type, profile early |
-| Licence contamination | Can't ship under Apache-2.0 | Only MIT/BSD/Apache-compatible deps; licence check in CI |
-| Trademark | Legal trouble | No Microsoft names/logos/icons; "opens Microsoft Office files" wording only |
-| Scope creep | Nothing ships | Phase gates; each app releasable alone |
+| Risk                         | Impact                                               | Mitigation                                                                  |
+| ---------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| Format fidelity gaps         | Users bounce after one broken file                   | Corpus-driven CI gate; preserve unknown XML; metric-compatible fonts        |
+| Pagination engine complexity | Writer schedule slips                                | Start layout engine in Phase 0 spike; keep model/layout separate            |
+| Unsigned-app warnings        | Some users stop at the SmartScreen/Gatekeeper prompt | Clear README and download-page instructions with screenshots                |
+| Electron memory footprint    | Feels heavy vs native                                | Lazy-load apps, share one renderer per app type, profile early              |
+| Licence contamination        | Can't ship under Apache-2.0                          | Only MIT/BSD/Apache-compatible deps; licence check in CI                    |
+| Trademark                    | Legal trouble                                        | No Microsoft names/logos/icons; "opens Microsoft Office files" wording only |
+| Scope creep                  | Nothing ships                                        | Phase gates; each app releasable alone                                      |
 
 ## 9. Open items
 
