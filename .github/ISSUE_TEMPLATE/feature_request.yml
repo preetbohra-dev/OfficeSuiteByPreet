@@ -1,0 +1,48 @@
+name: Feature request
+description: Suggest a feature, or something from Microsoft Office that Workdeck is missing.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the idea. Please search existing issues first and add a thumbs-up there if it already exists.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app
+      options:
+        - Writer
+        - Sheets
+        - Slides
+        - PDF
+        - Home
+        - Several / whole suite
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: Describe the task or problem, not just the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How should it work
+      description: If Microsoft Office has this, say where it lives (ribbon tab, menu, shortcut).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives you've tried
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: e.g. Windows 11 24H2, macOS 15.1
+  - type: input
+    id: version
+    attributes:
+      label: Workdeck version
+      placeholder: e.g. 0.3.0

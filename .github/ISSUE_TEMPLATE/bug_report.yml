@@ -1,0 +1,82 @@
+name: Bug report
+description: Something is broken, crashes, or a file looks wrong or loses content.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please search existing issues first.
+        **Security problems:** do not report them here; follow SECURITY.md instead.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app
+      options:
+        - Writer
+        - Sheets
+        - Slides
+        - PDF
+        - Home
+        - Not sure / several
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the problem. Include error messages and screenshots if you have them.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the attached file
+        2. Click ...
+        3. Save and reopen
+    validations:
+      required: true
+  - type: dropdown
+    id: fidelity
+    attributes:
+      label: Is this a file fidelity problem?
+      description: The document looks different from Microsoft Office, or content is lost after saving.
+      options:
+        - 'No'
+        - 'Yes'
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: File
+      description: |
+        For fidelity bugs, **attach the file if you can share it** (drag it into this box; zip it
+        first if GitHub rejects the type). Remove anything private first. If you can't share it,
+        describe what is in it (tables, images, charts, tracked changes, ...).
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: e.g. Windows 11 24H2, macOS 15.1
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Workdeck version
+      description: Shown in File > About.
+      placeholder: e.g. 0.3.0
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
