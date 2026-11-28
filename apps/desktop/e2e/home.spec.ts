@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -68,4 +68,25 @@ test('a file passed on the command line opens and joins the recent list', async 
     }),
   ]);
   await expect(home.getByRole('button', { name: 'Quarterly Report.docx' })).toBeVisible();
+});
+
+test('a new presentation saves as a .pptx with Ctrl+S', async () => {
+  const target = join(userData, 'Pitch.pptx');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const home = await app.firstWindow();
+  const [deck] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank presentation/ }).click(),
+  ]);
+  await expect(deck.getByRole('tab', { name: 'Design', exact: true })).toBeVisible();
+  await deck.screenshot({ path: 'test-results/slides-window.png' });
+
+  await deck.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => existsSync(target)).toBe(true);
+  // A .pptx is a zip package.
+  expect(readFileSync(target).subarray(0, 2).toString()).toBe('PK');
+  await expect(deck).toHaveTitle(/Pitch/);
 });
