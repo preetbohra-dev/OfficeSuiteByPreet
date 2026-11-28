@@ -3,6 +3,7 @@ import { IPC } from '../shared/api';
 import {
   APPS,
   DOCUMENT_KINDS,
+  extensionOf,
   kindFromPath,
   type DocumentKind,
   type WindowTarget,
@@ -17,7 +18,7 @@ import {
   writeApproved,
 } from './files';
 import { buildMenu } from './menu';
-import { openWindow } from './windows';
+import { openWindow, setDirty } from './windows';
 
 // Lets tests run against an empty, throwaway profile.
 if (process.env.WORKDECK_USER_DATA) app.setPath('userData', process.env.WORKDECK_USER_DATA);
@@ -73,7 +74,12 @@ function registerIpc(): void {
     const parent = BrowserWindow.fromWebContents(e.sender);
     const options: Electron.SaveDialogOptions = {
       defaultPath: defaultName,
-      filters: APPS[kind].extensions.map((ext) => ({ name: ext.toUpperCase(), extensions: [ext] })),
+      // The requested format first, so the dialog starts on it.
+      filters: [...APPS[kind].extensions]
+        .sort(
+          (a, b) => Number(b === extensionOf(defaultName)) - Number(a === extensionOf(defaultName)),
+        )
+        .map((ext) => ({ name: ext.toUpperCase(), extensions: [ext] })),
     };
     const result = parent
       ? await dialog.showSaveDialog(parent, options)
@@ -85,6 +91,10 @@ function registerIpc(): void {
   ipcMain.handle(IPC.listRecent, () => listRecent());
   ipcMain.handle(IPC.setPinned, (_e, path: string, pinned: boolean) => setPinned(path, pinned));
   ipcMain.handle(IPC.removeRecent, (_e, path: string) => removeRecent(path));
+  ipcMain.on(IPC.setDirty, (e, dirty: boolean) => {
+    const window = BrowserWindow.fromWebContents(e.sender);
+    if (window) setDirty(window, !!dirty);
+  });
   ipcMain.handle(IPC.revealInFolder, (_e, path: string) => {
     if (isApproved(path)) shell.showItemInFolder(path);
   });
