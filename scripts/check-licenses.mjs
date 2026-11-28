@@ -8,7 +8,6 @@
 //
 // Usage: node scripts/check-licenses.mjs [--verbose]
 
-/* global process, console */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
