@@ -47,6 +47,11 @@ test('a new document opens in its own window', async () => {
   ]);
   await expect(doc.getByText('Workdeck Sheets is coming soon.')).toBeVisible();
   await expect(doc).toHaveTitle('Workbook1 - Workdeck Sheets');
+  // The shared ribbon chrome from @workdeck/ui is mounted.
+  for (const tab of ['Home', 'Insert', 'Layout', 'Review', 'View']) {
+    await expect(doc.getByRole('tab', { name: tab, exact: true })).toBeVisible();
+  }
+  await doc.screenshot({ path: 'test-results/document-window.png' });
 });
 
 test('a file passed on the command line opens and joins the recent list', async () => {

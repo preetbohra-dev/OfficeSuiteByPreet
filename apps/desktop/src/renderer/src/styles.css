@@ -358,28 +358,25 @@ h2 {
   height: 100%;
 }
 
-.doc-window__titlebar {
+.doc-window__notice {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  color: #fff;
-  font-weight: 600;
-}
-
-.doc-window--writer .doc-window__titlebar {
-  background: var(--writer);
-}
-.doc-window--sheets .doc-window__titlebar {
-  background: var(--sheets);
-}
-.doc-window--slides .doc-window__titlebar {
-  background: var(--slides);
-}
-
-.doc-window__body {
-  flex: 1;
-  display: grid;
-  place-items: center;
+  padding: 4px 12px;
+  font-size: 12px;
   color: var(--text-muted);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.doc-window__chrome {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-window__chrome > * {
+  flex: 1;
+  min-height: 0;
 }
