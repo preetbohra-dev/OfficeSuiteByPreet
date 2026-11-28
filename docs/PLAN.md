@@ -4,7 +4,11 @@ Status: draft v1 · 2026-11-27
 
 ## 1. Goal
 
-A desktop productivity suite for **Windows and macOS** that can replace Microsoft Office for everyday users:
+A desktop productivity suite for **Windows and macOS** that can replace Microsoft Office for everyday users.
+
+It ships as an **installable native desktop application** — a signed `.exe`/MSIX installer on Windows and a signed `.dmg` on macOS. It is **not a web app**: no browser, no URL, no server required. It runs fully offline, works with files on disk, registers file associations, and appears in the Start menu / Dock like any other program.
+
+Core requirements:
 
 - Opens, edits and saves Office files (`.docx`, `.xlsx`, `.pptx`) with high fidelity, so people can keep exchanging files with Office users.
 - Familiar UI: ribbon with tabs, Quick Access Toolbar, File/backstage view, status bar, same keyboard shortcuts. A first-time user who knows Office should find things where they expect.
@@ -38,6 +42,7 @@ All apps live in one installed application with a shared Start screen ("Home"), 
 
 ### 3.1 Desktop shell: Electron + TypeScript
 
+- Electron builds a standalone installed program (same approach as VS Code, Microsoft Teams, Slack, Discord). Its rendering engine is bundled inside the app; users never see or need a browser. Fully native stacks (Qt/C++, WinUI + SwiftUI, Rust UI toolkits) were considered and rejected: much slower to build, or weak rich-text editing support.
 - **Electron** (Chromium bundled) over Tauri. Tauri uses WebView2 on Windows and WKWebView on macOS. An editor this complex depends on identical text measurement, canvas and selection behaviour on both platforms. One engine removes a whole class of cross-platform bugs. Cost: ~150 MB larger installer, acceptable for an office suite.
 - **TypeScript** everywhere, strict mode.
 - **React** for chrome UI (ribbon, dialogs, panes). Document surfaces render with custom canvas/DOM layout engines, not React.
