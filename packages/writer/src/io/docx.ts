@@ -1,0 +1,503 @@
+import {
+  HIGHLIGHT_COLORS,
+  highlightName,
+  readDocx,
+  writeDocx,
+  type CoreProperties,
+  type DocxBlock,
+  type DocxParagraph,
+  type DocxRun,
+  type DocxSection,
+  type DocxTable,
+  type DocxTableCell,
+  type DocxTableRow,
+  type ParagraphProperties,
+  type RunContent,
+  type RunProperties,
+} from '@workdeck/formats-ooxml';
+import type { Mark, Node } from 'prosemirror-model';
+import { TableMap } from 'prosemirror-tables';
+import { isKnownStyle } from '../styles';
+import { schema, type PageAttrs, type ParagraphAttrs } from '../schema';
+import { bytesToDataUrl, dataUrlToBytes } from './dataurl';
+
+/** ProseMirror JSON, the intermediate shape for building documents. */
+export interface NodeJSON {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: NodeJSON[];
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+  text?: string;
+}
+
+const EMU_PER_PT = 12700;
+const PX_PER_PT = 4 / 3;
+const ORDERED_FORMATS = ['decimal', 'lowerLetter', 'lowerRoman'];
+
+export interface LoadedDocument {
+  doc: Node;
+  coreProperties: CoreProperties;
+}
+
+// ---------------------------------------------------------------------------------------------
+// docx → ProseMirror
+// ---------------------------------------------------------------------------------------------
+
+function marksFor(props: RunProperties, link: string | undefined): NodeJSON['marks'] {
+  const marks: NonNullable<NodeJSON['marks']> = [];
+  if (link !== undefined) marks.push({ type: 'link', attrs: { href: link } });
+  if (props.bold) marks.push({ type: 'bold' });
+  if (props.italic) marks.push({ type: 'italic' });
+  if (props.underline && props.underline !== 'none') {
+    marks.push({ type: 'underline', attrs: { style: props.underline } });
+  }
+  if (props.strike) marks.push({ type: 'strike' });
+  if (props.vertAlign) marks.push({ type: props.vertAlign });
+  if (props.font) marks.push({ type: 'font_family', attrs: { family: props.font } });
+  if (props.fontSize) marks.push({ type: 'font_size', attrs: { size: props.fontSize } });
+  if (props.color && /^[0-9a-f]{6}$/i.test(props.color)) {
+    marks.push({ type: 'text_color', attrs: { color: `#${props.color.toUpperCase()}` } });
+  }
+  const highlight = props.highlight ? HIGHLIGHT_COLORS[props.highlight] : props.shading;
+  if (highlight) marks.push({ type: 'highlight', attrs: { color: `#${highlight}` } });
+  return marks;
+}
+
+/** Sorts marks into schema rank so JSON compares equal to what ProseMirror produces. */
+function sortMarks(marks: NonNullable<NodeJSON['marks']>): NodeJSON['marks'] {
+  let set: readonly Mark[] = [];
+  for (const m of marks) set = schema.mark(m.type, m.attrs).addToSet(set);
+  return set.map((m) => m.toJSON() as { type: string; attrs?: Record<string, unknown> });
+}
+
+/** Splits a paragraph's runs into inline content, cut at page breaks. */
+function inlineSegments(runs: DocxRun[]): NodeJSON[][] {
+  const segments: NodeJSON[][] = [[]];
+  const push = (node: NodeJSON) => {
+    const current = segments.at(-1)!;
+    const last = current.at(-1);
+    if (
+      node.type === 'text' &&
+      last?.type === 'text' &&
+      JSON.stringify(last.marks) === JSON.stringify(node.marks)
+    ) {
+      last.text += node.text!;
+    } else current.push(node);
+  };
+  for (const run of runs) {
+    const rawMarks = marksFor(run.properties, run.link) ?? [];
+    const marks = rawMarks.length ? sortMarks(rawMarks) : undefined;
+    const withMarks = (node: NodeJSON): NodeJSON => (marks ? { ...node, marks } : node);
+    for (const c of run.content as RunContent[]) {
+      if (c.type === 'text') {
+        if (c.text) push(withMarks({ type: 'text', text: c.text }));
+      } else if (c.type === 'tab') push(withMarks({ type: 'text', text: '\t' }));
+      else if (c.type === 'image') {
+        push({
+          type: 'image',
+          attrs: {
+            src: bytesToDataUrl(c.image.data, c.image.contentType),
+            width: c.image.width / EMU_PER_PT,
+            height: c.image.height / EMU_PER_PT,
+            alt: c.image.description ?? '',
+          },
+        });
+      } else if (c.kind === 'page') segments.push([]);
+      else push({ type: 'hard_break' });
+    }
+  }
+  return segments;
+}
+
+function paragraphAttrs(p: DocxParagraph, inList: boolean): Partial<ParagraphAttrs> {
+  const attrs: Partial<ParagraphAttrs> = {};
+  let style = p.styleId ?? 'Normal';
+  if (!isKnownStyle(style)) {
+    if (p.headingLevel !== undefined && p.headingLevel <= 3) style = `Heading${p.headingLevel}`;
+    else if (inList && style === 'ListParagraph') style = 'Normal';
+  }
+  if (style !== 'Normal') attrs.style = style;
+  const props: ParagraphProperties = p.properties ?? {};
+  if (props.align) attrs.align = props.align;
+  // List indentation comes from the list nesting, not from direct indents.
+  if (!inList) {
+    if (props.indentLeft !== undefined) attrs.indentLeft = props.indentLeft;
+    if (props.firstLine) attrs.firstLine = props.firstLine;
+    else if (props.hanging) attrs.firstLine = -props.hanging;
+  }
+  if (props.indentRight !== undefined) attrs.indentRight = props.indentRight;
+  if (props.spaceBefore !== undefined) attrs.spaceBefore = props.spaceBefore;
+  if (props.spaceAfter !== undefined) attrs.spaceAfter = props.spaceAfter;
+  if (props.lineSpacing?.rule === 'auto') attrs.lineSpacing = props.lineSpacing.value;
+  return attrs;
+}
+
+function paragraphNodes(p: DocxParagraph, inList: boolean): NodeJSON[] {
+  const attrs = paragraphAttrs(p, inList);
+  const para = (content: NodeJSON[]): NodeJSON => {
+    const node: NodeJSON = { type: 'paragraph' };
+    if (Object.keys(attrs).length) node.attrs = { ...attrs };
+    if (content.length) node.content = content;
+    return node;
+  };
+  const segments = inlineSegments(p.runs);
+  if (segments.length === 1) return [para(segments[0]!)];
+  const out: NodeJSON[] = [];
+  const allEmpty = segments.every((s) => s.length === 0);
+  segments.forEach((segment, i) => {
+    if (i > 0) out.push({ type: 'page_break' });
+    if (!allEmpty) out.push(para(segment));
+  });
+  return out;
+}
+
+interface OpenList {
+  level: number;
+  numId: number;
+  node: NodeJSON;
+}
+
+function listKind(format: string | undefined): 'bullet_list' | 'ordered_list' {
+  return format === undefined || format === 'bullet' || format === 'none'
+    ? 'bullet_list'
+    : 'ordered_list';
+}
+
+function tableNode(t: DocxTable): NodeJSON {
+  // Column positions of each cell, so vertical merges can find the cell they continue.
+  const grid: (NodeJSON | undefined)[][] = [];
+  const rows: NodeJSON[] = [];
+  const widths = t.columnWidths?.map((w) => Math.round(w * PX_PER_PT));
+  t.rows.forEach((row: DocxTableRow, r) => {
+    grid[r] = [];
+    const cells: NodeJSON[] = [];
+    let col = 0;
+    for (const cell of row.cells as DocxTableCell[]) {
+      const span = cell.gridSpan ?? 1;
+      if (cell.vMerge === 'continue') {
+        const above = grid[r - 1]?.[col];
+        if (above) {
+          above.attrs!.rowspan = (above.attrs!.rowspan as number) + 1;
+          for (let c = col; c < col + span; c++) grid[r]![c] = above;
+          col += span;
+          continue;
+        }
+      }
+      const content = convertBlocks(cell.blocks);
+      const attrs: Record<string, unknown> = { colspan: span, rowspan: 1, colwidth: null };
+      if (widths) {
+        const slice = widths.slice(col, col + span);
+        if (slice.length === span) attrs.colwidth = slice;
+      }
+      const node: NodeJSON = {
+        type: row.header ? 'table_header' : 'table_cell',
+        attrs,
+        content: content.length ? content : [{ type: 'paragraph' }],
+      };
+      for (let c = col; c < col + span; c++) grid[r]![c] = node;
+      cells.push(node);
+      col += span;
+    }
+    if (cells.length) rows.push({ type: 'table_row', content: cells });
+  });
+  return { type: 'table', content: rows };
+}
+
+/** Converts docx blocks to ProseMirror JSON, grouping numbered paragraphs into nested lists. */
+export function convertBlocks(blocks: DocxBlock[]): NodeJSON[] {
+  const out: NodeJSON[] = [];
+  const stack: OpenList[] = [];
+
+  // A closed list goes into the last item of its parent list, or into the output.
+  const closeTop = () => {
+    const closed = stack.pop()!;
+    const parent = stack.at(-1);
+    if (parent) parent.node.content!.at(-1)!.content!.push(closed.node);
+    else out.push(closed.node);
+  };
+  const closeTo = (level: number) => {
+    while (stack.length && stack.at(-1)!.level > level) closeTop();
+  };
+  const closeAll = () => closeTo(-1);
+
+  for (const block of blocks) {
+    if (block.type === 'table') {
+      closeAll();
+      out.push(tableNode(block));
+      continue;
+    }
+    const numbering = block.numbering;
+    if (!numbering) {
+      closeAll();
+      out.push(...paragraphNodes(block, false));
+      continue;
+    }
+    const { level, numId } = numbering;
+    const kind = listKind(numbering.format);
+    closeTo(level);
+    let top = stack.at(-1);
+    const differs = top && (top.node.type !== kind || (level === 0 && top.numId !== numId));
+    if (top && top.level === level && differs) {
+      closeTop();
+      top = stack.at(-1);
+    }
+    if (!top || top.level < level) {
+      const list: NodeJSON = { type: kind, content: [] };
+      if (kind === 'ordered_list') list.attrs = { order: numbering.start ?? 1 };
+      stack.push({ level, numId, node: list });
+      top = stack.at(-1)!;
+    }
+    const content = paragraphNodes(block, true);
+    if (content[0]?.type !== 'paragraph') content.unshift({ type: 'paragraph' });
+    top.node.content!.push({ type: 'list_item', content });
+  }
+  closeAll();
+  return out;
+}
+
+function pageAttrs(section: DocxSection | undefined): Partial<PageAttrs> {
+  if (!section) return {};
+  return {
+    pageWidth: section.pageWidth,
+    pageHeight: section.pageHeight,
+    marginTop: section.margins.top,
+    marginRight: section.margins.right,
+    marginBottom: section.margins.bottom,
+    marginLeft: section.margins.left,
+  };
+}
+
+/** Parses .docx bytes into a Writer document. */
+export function docxToDoc(bytes: Uint8Array): LoadedDocument {
+  const docx = readDocx(bytes);
+  const content = convertBlocks(docx.blocks);
+  const json: NodeJSON = {
+    type: 'doc',
+    attrs: { ...schema.topNodeType.create().attrs, ...pageAttrs(docx.section) },
+    content: content.length ? content : [{ type: 'paragraph' }],
+  };
+  return { doc: schema.nodeFromJSON(json), coreProperties: docx.coreProperties };
+}
+
+// ---------------------------------------------------------------------------------------------
+// ProseMirror → docx
+// ---------------------------------------------------------------------------------------------
+
+function runProperties(marks: readonly Mark[]): { props: RunProperties; link?: string } {
+  const props: RunProperties = {};
+  let link: string | undefined;
+  for (const mark of marks) {
+    switch (mark.type.name) {
+      case 'link':
+        link = mark.attrs.href as string;
+        break;
+      case 'bold':
+        props.bold = true;
+        break;
+      case 'italic':
+        props.italic = true;
+        break;
+      case 'underline':
+        props.underline = mark.attrs.style as string;
+        break;
+      case 'strike':
+        props.strike = true;
+        break;
+      case 'subscript':
+        props.vertAlign = 'subscript';
+        break;
+      case 'superscript':
+        props.vertAlign = 'superscript';
+        break;
+      case 'font_family':
+        props.font = mark.attrs.family as string;
+        break;
+      case 'font_size':
+        props.fontSize = mark.attrs.size as number;
+        break;
+      case 'text_color': {
+        const color = String(mark.attrs.color);
+        if (/^#[0-9a-f]{6}$/i.test(color)) props.color = color.slice(1).toUpperCase();
+        break;
+      }
+      case 'highlight': {
+        const color = String(mark.attrs.color);
+        if (!/^#[0-9a-f]{6}$/i.test(color)) break;
+        const rgb = color.slice(1).toUpperCase();
+        const name = highlightName(rgb);
+        if (name) props.highlight = name;
+        else props.shading = rgb;
+        break;
+      }
+    }
+  }
+  return link === undefined ? { props } : { props, link };
+}
+
+function runsOf(paragraph: Node): DocxRun[] {
+  const runs: DocxRun[] = [];
+  paragraph.forEach((child) => {
+    const { props, link } = runProperties(child.marks);
+    const run: DocxRun = { properties: props, content: [] };
+    if (link !== undefined) run.link = link;
+    if (child.isText) {
+      for (const piece of child.text!.split(/(\t)/)) {
+        if (piece === '\t') run.content.push({ type: 'tab' });
+        else if (piece) run.content.push({ type: 'text', text: piece });
+      }
+    } else if (child.type.name === 'hard_break') {
+      run.content.push({ type: 'break', kind: 'line' });
+    } else if (child.type.name === 'image') {
+      const { data, contentType } = dataUrlToBytes(child.attrs.src as string);
+      run.content.push({
+        type: 'image',
+        image: {
+          data,
+          contentType,
+          width: Math.round((child.attrs.width as number) * EMU_PER_PT),
+          height: Math.round((child.attrs.height as number) * EMU_PER_PT),
+          ...(child.attrs.alt ? { description: child.attrs.alt as string } : {}),
+        },
+      });
+    }
+    if (run.content.length) runs.push(run);
+  });
+  return runs;
+}
+
+function paragraphOf(node: Node): DocxParagraph {
+  const a = node.attrs as ParagraphAttrs;
+  const p: DocxParagraph = { type: 'paragraph', runs: runsOf(node) };
+  if (a.style !== 'Normal') p.styleId = a.style;
+  const props: ParagraphProperties = {};
+  if (a.align !== null) props.align = a.align;
+  if (a.indentLeft !== null) props.indentLeft = a.indentLeft;
+  if (a.indentRight !== null) props.indentRight = a.indentRight;
+  if (a.firstLine !== null) {
+    if (a.firstLine >= 0) props.firstLine = a.firstLine;
+    else props.hanging = -a.firstLine;
+  }
+  if (a.spaceBefore !== null) props.spaceBefore = a.spaceBefore;
+  if (a.spaceAfter !== null) props.spaceAfter = a.spaceAfter;
+  if (a.lineSpacing !== null) props.lineSpacing = { rule: 'auto', value: a.lineSpacing };
+  if (Object.keys(props).length) p.properties = props;
+  return p;
+}
+
+interface ExportState {
+  nextNumId: number;
+}
+
+function tableOf(table: Node, state: ExportState): DocxTable {
+  const map = TableMap.get(table);
+  const rows: DocxTableRow[] = [];
+  let widths: (number | undefined)[] | undefined;
+  for (let r = 0; r < map.height; r++) {
+    const cells: DocxTableCell[] = [];
+    let header = true;
+    for (let c = 0; c < map.width;) {
+      const offset = map.map[r * map.width + c]!;
+      const cell = table.nodeAt(offset)!;
+      const rect = map.findCell(offset);
+      const span = rect.right - rect.left;
+      const colwidth = cell.attrs.colwidth as number[] | null;
+      if (colwidth) {
+        widths ??= [];
+        colwidth.forEach((w, i) => (widths![rect.left + i] ??= w / PX_PER_PT));
+      }
+      if (cell.type.name !== 'table_header') header = false;
+      if (rect.top === r) {
+        const docxCell: DocxTableCell = { blocks: blocksOf(cell, state) };
+        if (span > 1) docxCell.gridSpan = span;
+        if (rect.bottom - rect.top > 1) docxCell.vMerge = 'restart';
+        cells.push(docxCell);
+      } else {
+        const docxCell: DocxTableCell = {
+          blocks: [{ type: 'paragraph', runs: [] }],
+          vMerge: 'continue',
+        };
+        if (span > 1) docxCell.gridSpan = span;
+        cells.push(docxCell);
+      }
+      c = rect.right;
+    }
+    const row: DocxTableRow = { cells };
+    if (header) row.header = true;
+    rows.push(row);
+  }
+  const t: DocxTable = { type: 'table', rows };
+  if (widths && widths.length === map.width && widths.every((w) => w !== undefined)) {
+    t.columnWidths = widths as number[];
+  }
+  return t;
+}
+
+function listParagraphs(
+  list: Node,
+  level: number,
+  numId: number,
+  state: ExportState,
+  out: DocxBlock[],
+): void {
+  const ordered = list.type.name === 'ordered_list';
+  const format = ordered ? ORDERED_FORMATS[level % 3]! : 'bullet';
+  const start = ordered ? (list.attrs.order as number) : 1;
+  list.forEach((item) => {
+    item.forEach((child, _offset, index) => {
+      if (child.type.name === 'paragraph') {
+        const p = paragraphOf(child);
+        if (index === 0) p.numbering = { numId, level, format, start };
+        out.push(p);
+      } else if (child.type.name === 'bullet_list' || child.type.name === 'ordered_list') {
+        listParagraphs(child, level + 1, numId, state, out);
+      } else out.push(...blocksOf(child, state, true));
+    });
+  });
+}
+
+function blocksOf(parent: Node, state: ExportState, self = false): DocxBlock[] {
+  const out: DocxBlock[] = [];
+  const visit = (node: Node) => {
+    switch (node.type.name) {
+      case 'paragraph':
+        out.push(paragraphOf(node));
+        break;
+      case 'page_break':
+        out.push({
+          type: 'paragraph',
+          runs: [{ properties: {}, content: [{ type: 'break', kind: 'page' }] }],
+        });
+        break;
+      case 'bullet_list':
+      case 'ordered_list':
+        listParagraphs(node, 0, state.nextNumId++, state, out);
+        break;
+      case 'table':
+        out.push(tableOf(node, state));
+        break;
+    }
+  };
+  if (self) visit(parent);
+  else parent.forEach(visit);
+  return out;
+}
+
+/** Serialises a Writer document as .docx bytes. */
+export function docToDocx(doc: Node, coreProperties: CoreProperties = {}): Uint8Array {
+  const page = doc.attrs as PageAttrs;
+  return writeDocx({
+    blocks: blocksOf(doc, { nextNumId: 1 }),
+    coreProperties,
+    section: {
+      pageWidth: page.pageWidth,
+      pageHeight: page.pageHeight,
+      orientation: page.pageWidth > page.pageHeight ? 'landscape' : 'portrait',
+      margins: {
+        top: page.marginTop,
+        right: page.marginRight,
+        bottom: page.marginBottom,
+        left: page.marginLeft,
+      },
+    },
+  });
+}

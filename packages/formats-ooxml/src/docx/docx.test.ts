@@ -3,9 +3,16 @@ import { detectDocument } from '../detect';
 import { CT, REL } from '../namespaces';
 import { OpcPackage } from '../opc';
 import { contentTypes, R_TYPE, rels, XML_DECL, zipOf } from '../test-fixtures';
-import { paragraph, paragraphText, textRun, type DocxParagraph, type DocxTable } from './model';
+import {
+  paragraph,
+  paragraphText,
+  textRun,
+  type DocxBlock,
+  type DocxParagraph,
+  type DocxTable,
+} from './model';
 import { readDocx } from './reader';
-import { writeDocx } from './writer';
+import { highlightName, writeDocx } from './writer';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -205,5 +212,132 @@ describe('writeDocx', () => {
     const bytes = writeDocx({ blocks: [paragraph('keep me')] });
     const again = OpcPackage.open(bytes).save();
     expect(paragraphText(readDocx(again).blocks[0] as DocxParagraph)).toBe('keep me');
+  });
+});
+
+describe('docx paragraph, list, picture and page features', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+  it('round-trips paragraph and run properties, links, lists, pictures and page setup', () => {
+    const blocks: DocxBlock[] = [
+      {
+        type: 'paragraph',
+        properties: {
+          align: 'justify',
+          indentLeft: 36,
+          indentRight: 18,
+          firstLine: 12,
+          spaceBefore: 6,
+          spaceAfter: 0,
+          lineSpacing: { rule: 'auto', value: 1.5 },
+          keepNext: true,
+          pageBreakBefore: true,
+        },
+        runs: [
+          textRun('struck', { strike: true, vertAlign: 'superscript', highlight: 'yellow' }),
+          textRun('shaded', { shading: 'ABCDEF', vertAlign: 'subscript' }),
+        ],
+      },
+      {
+        type: 'paragraph',
+        properties: { hanging: 18, lineSpacing: { rule: 'exact', value: 14 } },
+        runs: [
+          { ...textRun('Workdeck'), link: 'https://example.com/a?b=1&c' },
+          { ...textRun(' site', { bold: true }), link: 'https://example.com/a?b=1&c' },
+          { ...textRun('top'), link: '#top' },
+        ],
+      },
+      {
+        type: 'paragraph',
+        numbering: { numId: 1, level: 0, format: 'bullet', start: 1 },
+        runs: [textRun('one')],
+      },
+      {
+        type: 'paragraph',
+        numbering: { numId: 1, level: 1, format: 'lowerLetter', start: 1 },
+        runs: [textRun('nested')],
+      },
+      {
+        type: 'paragraph',
+        numbering: { numId: 2, level: 0, format: 'decimal', start: 3 },
+        runs: [textRun('three')],
+      },
+      {
+        type: 'paragraph',
+        runs: [
+          {
+            properties: {},
+            content: [
+              {
+                type: 'image',
+                image: {
+                  data: png,
+                  contentType: 'image/png',
+                  width: 914400,
+                  height: 457200,
+                  description: 'A logo',
+                },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'table',
+        columnWidths: [100, 200],
+        rows: [
+          { header: true, cells: [{ blocks: [paragraph('H1')] }, { blocks: [paragraph('H2')] }] },
+          { cells: [{ blocks: [paragraph('a')] }, { blocks: [paragraph('b')] }] },
+        ],
+      },
+    ];
+    const section = {
+      pageWidth: 842,
+      pageHeight: 595,
+      orientation: 'landscape' as const,
+      margins: { top: 36, right: 36, bottom: 36, left: 36 },
+      headerDistance: 20,
+      footerDistance: 20,
+    };
+    const doc = readDocx(writeDocx({ blocks, section }));
+    expect(doc.blocks).toEqual(blocks);
+    expect(doc.section).toEqual(section);
+  });
+
+  it('resolves numbering formats through abstract numbering and level overrides', () => {
+    const numbering =
+      `<w:numbering xmlns:w="${W_NS}">` +
+      `<w:abstractNum w:abstractNumId="5"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="upperRoman"/></w:lvl></w:abstractNum>` +
+      `<w:num w:numId="7"><w:abstractNumId w:val="5"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="4"/></w:lvlOverride></w:num>` +
+      `</w:numbering>`;
+    const pkg = OpcPackage.open(
+      docxOf(
+        `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="7"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>` +
+          `<w:p><w:pPr><w:numPr><w:numId w:val="0"/></w:numPr></w:pPr></w:p>`,
+      ),
+    );
+    pkg.writePart('/word/numbering.xml', numbering, CT.docxNumbering);
+    pkg.addRelationship('/word/document.xml', REL.numbering, '/word/numbering.xml');
+    const doc = readDocx(pkg);
+    expect((doc.blocks[0] as DocxParagraph).numbering).toEqual({
+      numId: 7,
+      level: 0,
+      format: 'upperRoman',
+      start: 4,
+    });
+    expect((doc.blocks[1] as DocxParagraph).numbering).toBeUndefined();
+  });
+
+  it('writes a default grid when no column widths are given and reads none back', () => {
+    const table: DocxTable = {
+      type: 'table',
+      rows: [{ cells: [{ blocks: [paragraph('a')] }, { blocks: [paragraph('b')] }] }],
+    };
+    expect(readDocx(writeDocx({ blocks: [table] })).blocks[0]).toEqual(table);
+  });
+
+  it('maps highlight colours to their Word names', () => {
+    expect(highlightName('ffff00')).toBe('yellow');
+    expect(highlightName('123456')).toBeUndefined();
   });
 });

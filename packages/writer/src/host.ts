@@ -1,0 +1,18 @@
+/** A file handed to an editor. `data` is empty or absent for a new document. */
+export interface EditorFile {
+  name: string;
+  data: Uint8Array;
+}
+
+/** What the desktop shell provides to every Workdeck app. */
+export interface EditorHost {
+  platform: 'mac' | 'windows';
+  /**
+   * Save the bytes. format is the file extension to save as (e.g. 'docx'). saveAs forces a
+   * Save As dialog. Resolves to the saved file name, or undefined if cancelled.
+   */
+  save(data: Uint8Array, format: string, opts: { saveAs: boolean }): Promise<string | undefined>;
+  setTitle(title: string): void;
+  setDirty(dirty: boolean): void;
+  print(): void;
+}

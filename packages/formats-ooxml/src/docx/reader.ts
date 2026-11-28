@@ -14,20 +14,43 @@ import {
 import type {
   DocxBlock,
   DocxDocument,
+  DocxImage,
+  DocxLineSpacing,
+  DocxNumbering,
   DocxParagraph,
   DocxRun,
+  DocxSection,
   DocxTable,
   DocxTableCell,
+  DocxTableRow,
+  ParagraphProperties,
   RunContent,
   RunProperties,
 } from './model';
+import { DEFAULT_TEXT_WIDTH_TWIPS, HIGHLIGHT_COLORS } from './shared';
 
 const W = ANY_NS.w;
+const R = ANY_NS.r;
 
 interface StyleInfo {
   name?: string;
   basedOn?: string;
   outlineLevel?: number;
+}
+
+interface NumberingLevel {
+  format?: string;
+  start?: number;
+}
+
+/** numId → level → format/start, with `w:lvlOverride` applied. */
+type NumberingMap = Map<number, Map<number, NumberingLevel>>;
+
+interface ReadContext {
+  pkg: OpcPackage;
+  mainPart: string;
+  styles: Map<string, StyleInfo>;
+  numbering: NumberingMap;
 }
 
 const val = (el: XmlElement | undefined) => (el ? getAttributeNS(el, W, 'val') : undefined);
@@ -37,6 +60,25 @@ function onOff(el: XmlElement | undefined): boolean | undefined {
   if (!el) return undefined;
   const v = val(el);
   return v === undefined || !/^(0|false|off)$/i.test(v);
+}
+
+/** A twips attribute as points, or undefined when absent or not a number. */
+function twips(el: XmlElement | undefined, local: string): number | undefined {
+  const raw = el && getAttributeNS(el, W, local);
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n / 20 : undefined;
+}
+
+/** First descendant element with the given local name, in any namespace. */
+function findDescendant(parent: XmlElement, local: string): XmlElement | undefined {
+  for (const c of parent.children) {
+    if (c.type !== 'element') continue;
+    if (localName(c.name) === local) return c;
+    const found = findDescendant(c, local);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 function readStyles(pkg: OpcPackage, mainPart: string): Map<string, StyleInfo> {
@@ -60,6 +102,49 @@ function readStyles(pkg: OpcPackage, mainPart: string): Map<string, StyleInfo> {
   return styles;
 }
 
+function readLevels(parent: XmlElement, levels: Map<number, NumberingLevel>): void {
+  for (const lvl of parent.children) {
+    if (!isElement(lvl, W, 'lvl')) continue;
+    const ilvl = Number(getAttributeNS(lvl, W, 'ilvl') ?? 0);
+    const level: NumberingLevel = { ...levels.get(ilvl) };
+    const format = val(findChild(lvl, W, 'numFmt'));
+    const start = val(findChild(lvl, W, 'start'));
+    if (format !== undefined) level.format = format;
+    if (start !== undefined && Number.isFinite(Number(start))) level.start = Number(start);
+    levels.set(ilvl, level);
+  }
+}
+
+function readNumbering(pkg: OpcPackage, mainPart: string): NumberingMap {
+  const out: NumberingMap = new Map();
+  const part = pkg.findRelatedPart(mainPart, REL.numbering);
+  if (!part || !pkg.hasPart(part)) return out;
+  const root = pkg.readXml(part).root;
+  const abstracts = new Map<string, XmlElement>();
+  for (const c of root.children) {
+    if (!isElement(c, W, 'abstractNum')) continue;
+    const id = getAttributeNS(c, W, 'abstractNumId');
+    if (id !== undefined) abstracts.set(id, c);
+  }
+  for (const num of root.children) {
+    if (!isElement(num, W, 'num')) continue;
+    const numId = Number(getAttributeNS(num, W, 'numId'));
+    if (!Number.isFinite(numId)) continue;
+    const levels = new Map<number, NumberingLevel>();
+    const abstract = abstracts.get(val(findChild(num, W, 'abstractNumId')) ?? '');
+    if (abstract) readLevels(abstract, levels);
+    for (const override of num.children) {
+      if (!isElement(override, W, 'lvlOverride')) continue;
+      const ilvl = Number(getAttributeNS(override, W, 'ilvl') ?? 0);
+      readLevels(override, levels);
+      const start = val(findChild(override, W, 'startOverride'));
+      if (start !== undefined) levels.set(ilvl, { ...levels.get(ilvl), start: Number(start) });
+    }
+    out.set(numId, levels);
+  }
+  return out;
+}
+
 function headingLevel(
   styleId: string | undefined,
   directOutline: string | undefined,
@@ -81,26 +166,71 @@ function headingLevel(
   return undefined;
 }
 
+const HIGHLIGHT_NAMES = new Set(Object.keys(HIGHLIGHT_COLORS));
+
 function readRunProperties(rPr: XmlElement | undefined): RunProperties {
   const props: RunProperties = {};
   if (!rPr) return props;
   const bold = onOff(findChild(rPr, W, 'b'));
   const italic = onOff(findChild(rPr, W, 'i'));
+  const strike = onOff(findChild(rPr, W, 'strike'));
   const u = findChild(rPr, W, 'u');
   const sz = val(findChild(rPr, W, 'sz'));
   const fonts = findChild(rPr, W, 'rFonts');
   const font = fonts && (getAttributeNS(fonts, W, 'ascii') ?? getAttributeNS(fonts, W, 'hAnsi'));
   const color = val(findChild(rPr, W, 'color'));
+  const vertAlign = val(findChild(rPr, W, 'vertAlign'));
+  const highlight = val(findChild(rPr, W, 'highlight'));
+  const shd = findChild(rPr, W, 'shd');
+  const fill = shd && getAttributeNS(shd, W, 'fill');
   if (bold !== undefined) props.bold = bold;
   if (italic !== undefined) props.italic = italic;
   if (u) props.underline = val(u) ?? 'single';
   if (sz !== undefined && Number.isFinite(Number(sz))) props.fontSize = Number(sz) / 2;
   if (font !== undefined) props.font = font;
   if (color !== undefined) props.color = color;
+  if (strike !== undefined) props.strike = strike;
+  if (vertAlign === 'superscript' || vertAlign === 'subscript') props.vertAlign = vertAlign;
+  if (highlight !== undefined && HIGHLIGHT_NAMES.has(highlight)) props.highlight = highlight;
+  if (fill !== undefined && /^[0-9a-f]{6}$/i.test(fill)) props.shading = fill.toUpperCase();
   return props;
 }
 
-function readRun(r: XmlElement): DocxRun {
+const EXTENSION_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+};
+
+/** Reads an inline picture; floating (`wp:anchor`) pictures are read as inline too. */
+function readDrawing(drawing: XmlElement, ctx: ReadContext): DocxImage | undefined {
+  const blip = findDescendant(drawing, 'blip');
+  const embed = blip && getAttributeNS(blip, R, 'embed');
+  if (embed === undefined) return undefined;
+  const rel = ctx.pkg.getRelationship(ctx.mainPart, embed);
+  const part = rel?.targetPart;
+  if (!part || !ctx.pkg.hasPart(part)) return undefined;
+  const extent = findDescendant(drawing, 'extent');
+  const ext = part.split('.').pop()?.toLowerCase() ?? '';
+  const image: DocxImage = {
+    data: ctx.pkg.readPart(part),
+    contentType: ctx.pkg.getContentType(part) ?? EXTENSION_TYPES[ext] ?? 'application/octet-stream',
+    width: Number(extent && getAttributeNS(extent, '', 'cx')) || 0,
+    height: Number(extent && getAttributeNS(extent, '', 'cy')) || 0,
+  };
+  const docPr = findDescendant(drawing, 'docPr');
+  const description = docPr && getAttributeNS(docPr, '', 'descr');
+  if (description) image.description = description;
+  return image;
+}
+
+function readRun(r: XmlElement, ctx: ReadContext): DocxRun {
   const content: RunContent[] = [];
   const pushText = (text: string) => {
     const last = content.at(-1);
@@ -134,6 +264,11 @@ function readRun(r: XmlElement): DocxRun {
       case 'softHyphen':
         pushText('­');
         break;
+      case 'drawing': {
+        const image = readDrawing(c, ctx);
+        if (image) content.push({ type: 'image', image });
+        break;
+      }
     }
   }
   return { properties: readRunProperties(findChild(r, W, 'rPr')), content };
@@ -151,40 +286,140 @@ const RUN_CONTAINERS = new Set([
   'bdo',
 ]);
 
-function collectRuns(parent: XmlElement, out: DocxRun[]): void {
+function hyperlinkTarget(link: XmlElement, ctx: ReadContext): string | undefined {
+  const id = getAttributeNS(link, R, 'id');
+  const anchor = getAttributeNS(link, W, 'anchor');
+  if (id !== undefined) {
+    const target = ctx.pkg.getRelationship(ctx.mainPart, id)?.target;
+    if (target !== undefined) return anchor ? `${target}#${anchor}` : target;
+  }
+  return anchor !== undefined ? `#${anchor}` : undefined;
+}
+
+function collectRuns(
+  parent: XmlElement,
+  out: DocxRun[],
+  ctx: ReadContext,
+  link?: string | undefined,
+): void {
   for (const c of parent.children) {
     if (!inNamespace(c, W)) continue;
     const local = localName(c.name);
-    if (local === 'r') out.push(readRun(c));
-    else if (RUN_CONTAINERS.has(local)) collectRuns(c, out);
+    if (local === 'r') {
+      const run = readRun(c, ctx);
+      if (link !== undefined) run.link = link;
+      out.push(run);
+    } else if (local === 'hyperlink') collectRuns(c, out, ctx, hyperlinkTarget(c, ctx) ?? link);
+    else if (RUN_CONTAINERS.has(local)) collectRuns(c, out, ctx, link);
     else if (local === 'sdt') {
       const content = findChild(c, W, 'sdtContent');
-      if (content) collectRuns(content, out);
+      if (content) collectRuns(content, out, ctx, link);
     }
   }
 }
 
-function readParagraph(p: XmlElement, styles: Map<string, StyleInfo>): DocxParagraph {
+const JC: Record<string, ParagraphProperties['align']> = {
+  left: 'left',
+  start: 'left',
+  center: 'center',
+  right: 'right',
+  end: 'right',
+  both: 'justify',
+  distribute: 'justify',
+};
+
+function readParagraphProperties(pPr: XmlElement): ParagraphProperties | undefined {
+  const props: ParagraphProperties = {};
+  const jc = val(findChild(pPr, W, 'jc'));
+  const align = jc && JC[jc];
+  if (align) props.align = align;
+  const ind = findChild(pPr, W, 'ind');
+  if (ind) {
+    const left = twips(ind, 'left') ?? twips(ind, 'start');
+    const right = twips(ind, 'right') ?? twips(ind, 'end');
+    const firstLine = twips(ind, 'firstLine');
+    const hanging = twips(ind, 'hanging');
+    if (left !== undefined) props.indentLeft = left;
+    if (right !== undefined) props.indentRight = right;
+    if (firstLine !== undefined) props.firstLine = firstLine;
+    if (hanging !== undefined) props.hanging = hanging;
+  }
+  const spacing = findChild(pPr, W, 'spacing');
+  if (spacing) {
+    const before = twips(spacing, 'before');
+    const after = twips(spacing, 'after');
+    const line = getAttributeNS(spacing, W, 'line');
+    if (before !== undefined) props.spaceBefore = before;
+    if (after !== undefined) props.spaceAfter = after;
+    if (line !== undefined && Number.isFinite(Number(line))) {
+      const rule = getAttributeNS(spacing, W, 'lineRule');
+      const lineSpacing: DocxLineSpacing =
+        rule === 'exact' || rule === 'atLeast'
+          ? { rule, value: Number(line) / 20 }
+          : { rule: 'auto', value: Number(line) / 240 };
+      props.lineSpacing = lineSpacing;
+    }
+  }
+  const keepNext = onOff(findChild(pPr, W, 'keepNext'));
+  const keepLines = onOff(findChild(pPr, W, 'keepLines'));
+  const pageBreakBefore = onOff(findChild(pPr, W, 'pageBreakBefore'));
+  if (keepNext !== undefined) props.keepNext = keepNext;
+  if (keepLines !== undefined) props.keepLines = keepLines;
+  if (pageBreakBefore !== undefined) props.pageBreakBefore = pageBreakBefore;
+  return Object.keys(props).length ? props : undefined;
+}
+
+function readNumPr(pPr: XmlElement, ctx: ReadContext): DocxNumbering | undefined {
+  const numPr = findChild(pPr, W, 'numPr');
+  if (!numPr) return undefined;
+  const numId = Number(val(findChild(numPr, W, 'numId')));
+  // numId 0 removes numbering inherited from the style.
+  if (!Number.isFinite(numId) || numId === 0) return undefined;
+  const level = Number(val(findChild(numPr, W, 'ilvl')) ?? 0) || 0;
+  const numbering: DocxNumbering = { numId, level };
+  const def = ctx.numbering.get(numId)?.get(level);
+  if (def?.format !== undefined) numbering.format = def.format;
+  if (def?.start !== undefined) numbering.start = def.start;
+  return numbering;
+}
+
+function readParagraph(p: XmlElement, ctx: ReadContext): DocxParagraph {
   const pPr = findChild(p, W, 'pPr');
   const styleId = pPr && val(findChild(pPr, W, 'pStyle'));
   const outline = pPr && val(findChild(pPr, W, 'outlineLvl'));
   const runs: DocxRun[] = [];
-  collectRuns(p, runs);
+  collectRuns(p, runs, ctx);
   const para: DocxParagraph = { type: 'paragraph', runs };
   if (styleId !== undefined) para.styleId = styleId;
-  const level = headingLevel(styleId, outline, styles);
+  const level = headingLevel(styleId, outline, ctx.styles);
   if (level !== undefined) para.headingLevel = level;
+  if (pPr) {
+    const properties = readParagraphProperties(pPr);
+    if (properties) para.properties = properties;
+    const numbering = readNumPr(pPr, ctx);
+    if (numbering) para.numbering = numbering;
+  }
   return para;
 }
 
-function readTable(tbl: XmlElement, styles: Map<string, StyleInfo>): DocxTable {
+function readTable(tbl: XmlElement, ctx: ReadContext): DocxTable {
   const table: DocxTable = { type: 'table', rows: [] };
+  const grid = findChild(tbl, W, 'tblGrid');
+  if (grid) {
+    const widths = grid.children
+      .filter((c): c is XmlElement => isElement(c, W, 'gridCol'))
+      .map((c) => Number(getAttributeNS(c, W, 'w')));
+    const fallback = Math.floor(DEFAULT_TEXT_WIDTH_TWIPS / Math.max(1, widths.length));
+    if (widths.length && widths.every((w) => Number.isFinite(w) && w > 0)) {
+      if (!widths.every((w) => w === fallback)) table.columnWidths = widths.map((w) => w / 20);
+    }
+  }
   for (const tr of tbl.children) {
     if (!isElement(tr, W, 'tr')) continue;
     const cells: DocxTableCell[] = [];
     for (const tc of tr.children) {
       if (!isElement(tc, W, 'tc')) continue;
-      const cell: DocxTableCell = { blocks: readBlocks(tc, styles) };
+      const cell: DocxTableCell = { blocks: readBlocks(tc, ctx) };
       const tcPr = findChild(tc, W, 'tcPr');
       const span = tcPr && val(findChild(tcPr, W, 'gridSpan'));
       const vMerge = tcPr && findChild(tcPr, W, 'vMerge');
@@ -192,33 +427,70 @@ function readTable(tbl: XmlElement, styles: Map<string, StyleInfo>): DocxTable {
       if (vMerge) cell.vMerge = val(vMerge) === 'restart' ? 'restart' : 'continue';
       cells.push(cell);
     }
-    table.rows.push({ cells });
+    const row: DocxTableRow = { cells };
+    const trPr = findChild(tr, W, 'trPr');
+    if (trPr && onOff(findChild(trPr, W, 'tblHeader'))) row.header = true;
+    table.rows.push(row);
   }
   return table;
 }
 
-function readBlocks(parent: XmlElement, styles: Map<string, StyleInfo>): DocxBlock[] {
+function readBlocks(parent: XmlElement, ctx: ReadContext): DocxBlock[] {
   const blocks: DocxBlock[] = [];
   for (const c of parent.children) {
     if (!inNamespace(c, W)) continue;
     const local = localName(c.name);
-    if (local === 'p') blocks.push(readParagraph(c, styles));
-    else if (local === 'tbl') blocks.push(readTable(c, styles));
+    if (local === 'p') blocks.push(readParagraph(c, ctx));
+    else if (local === 'tbl') blocks.push(readTable(c, ctx));
     else if (local === 'sdt') {
       const content = findChild(c, W, 'sdtContent');
-      if (content) blocks.push(...readBlocks(content, styles));
-    } else if (local === 'customXml') blocks.push(...readBlocks(c, styles));
+      if (content) blocks.push(...readBlocks(content, ctx));
+    } else if (local === 'customXml') blocks.push(...readBlocks(c, ctx));
   }
   return blocks;
+}
+
+function readSection(sectPr: XmlElement): DocxSection | undefined {
+  const pgSz = findChild(sectPr, W, 'pgSz');
+  const pgMar = findChild(sectPr, W, 'pgMar');
+  const width = twips(pgSz, 'w');
+  const height = twips(pgSz, 'h');
+  if (width === undefined || height === undefined) return undefined;
+  const section: DocxSection = {
+    pageWidth: width,
+    pageHeight: height,
+    margins: {
+      top: twips(pgMar, 'top') ?? 72,
+      right: twips(pgMar, 'right') ?? 72,
+      bottom: twips(pgMar, 'bottom') ?? 72,
+      left: twips(pgMar, 'left') ?? 72,
+    },
+  };
+  const orient = pgSz && getAttributeNS(pgSz, W, 'orient');
+  if (orient === 'landscape' || orient === 'portrait') section.orientation = orient;
+  const header = twips(pgMar, 'header');
+  const footer = twips(pgMar, 'footer');
+  if (header !== undefined) section.headerDistance = header;
+  if (footer !== undefined) section.footerDistance = footer;
+  return section;
 }
 
 /** Reads the body of a .docx (or .docm/.dotx/.dotm) into paragraphs and tables. */
 export function readDocx(input: Uint8Array | OpcPackage): DocxDocument {
   const { pkg, info } = openDocument(input, 'wordprocessing');
-  const styles = readStyles(pkg, info.mainPart);
+  const ctx: ReadContext = {
+    pkg,
+    mainPart: info.mainPart,
+    styles: readStyles(pkg, info.mainPart),
+    numbering: readNumbering(pkg, info.mainPart),
+  };
   const body = findChild(pkg.readXml(info.mainPart).root, W, 'body');
-  return {
-    blocks: body ? readBlocks(body, styles) : [],
+  const doc: DocxDocument = {
+    blocks: body ? readBlocks(body, ctx) : [],
     coreProperties: readCoreProperties(pkg),
   };
+  const sectPr = body && findChild(body, W, 'sectPr');
+  const section = sectPr && readSection(sectPr);
+  if (section) doc.section = section;
+  return doc;
 }

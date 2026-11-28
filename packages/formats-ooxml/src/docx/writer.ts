@@ -1,34 +1,142 @@
 import { addDocProps, type CoreProperties } from '../core-properties';
 import { CT, NS, REL } from '../namespaces';
 import { OpcPackage } from '../opc';
-import { createDocument, el, type XmlElement } from '../xml';
-import type { DocxBlock, DocxParagraph, DocxRun, DocxTable, RunProperties } from './model';
+import { createDocument, el, type ChildInput, type XmlElement } from '../xml';
+import type {
+  DocxBlock,
+  DocxImage,
+  DocxParagraph,
+  DocxRun,
+  DocxSection,
+  DocxTable,
+  ParagraphProperties,
+  RunProperties,
+} from './model';
+import { DEFAULT_TEXT_WIDTH_TWIPS, HIGHLIGHT_COLORS } from './shared';
 
 export interface DocxWriteInput {
   blocks: DocxBlock[];
   coreProperties?: CoreProperties;
+  /** Page setup; US Letter with 1" margins when omitted. */
+  section?: DocxSection;
 }
 
-/** Text width of a US Letter page with 1" margins, in twentieths of a point. */
-const TEXT_WIDTH = 9360;
+const MAIN = '/word/document.xml';
+
+/** Per-write state: relationships for pictures and links, and the lists in use. */
+interface WriteContext {
+  pkg: OpcPackage;
+  images: number;
+  drawings: number;
+  links: Map<string, string>;
+  numbering: Map<number, Map<number, { format?: string; start?: number }>>;
+}
+
+const HIGHLIGHT_BY_RGB = new Map(
+  Object.entries(HIGHLIGHT_COLORS).map(([name, rgb]) => [rgb, name] as const),
+);
+
+/** The ST_HighlightColor name Word uses for an RGB colour, if there is one. */
+export function highlightName(rgb: string): string | undefined {
+  return HIGHLIGHT_BY_RGB.get(rgb.toUpperCase());
+}
+
+const toTwips = (pt: number | undefined) => (pt === undefined ? undefined : Math.round(pt * 20));
+const toggle = (name: string, on: boolean | undefined) =>
+  on !== undefined && el(name, on ? {} : { 'w:val': '0' });
 
 function runPropertiesXml(p: RunProperties): XmlElement | undefined {
-  const children: XmlElement[] = [];
+  const children: ChildInput[] = [];
   if (p.font !== undefined) {
     children.push(el('w:rFonts', { 'w:ascii': p.font, 'w:hAnsi': p.font, 'w:cs': p.font }));
   }
-  if (p.bold !== undefined) children.push(el('w:b', p.bold ? {} : { 'w:val': '0' }));
-  if (p.italic !== undefined) children.push(el('w:i', p.italic ? {} : { 'w:val': '0' }));
-  if (p.color !== undefined) children.push(el('w:color', { 'w:val': p.color }));
+  children.push(
+    toggle('w:b', p.bold),
+    toggle('w:i', p.italic),
+    toggle('w:strike', p.strike),
+    p.color !== undefined && el('w:color', { 'w:val': p.color }),
+  );
   if (p.fontSize !== undefined) {
     const halfPoints = Math.round(p.fontSize * 2);
     children.push(el('w:sz', { 'w:val': halfPoints }), el('w:szCs', { 'w:val': halfPoints }));
   }
-  if (p.underline !== undefined) children.push(el('w:u', { 'w:val': p.underline }));
-  return children.length ? el('w:rPr', {}, children) : undefined;
+  children.push(
+    p.highlight !== undefined && el('w:highlight', { 'w:val': p.highlight }),
+    p.underline !== undefined && el('w:u', { 'w:val': p.underline }),
+    p.shading !== undefined &&
+      el('w:shd', { 'w:val': 'clear', 'w:color': 'auto', 'w:fill': p.shading }),
+    p.vertAlign !== undefined && el('w:vertAlign', { 'w:val': p.vertAlign }),
+  );
+  return children.some(Boolean) ? el('w:rPr', {}, children) : undefined;
 }
 
-function runXml(run: DocxRun): XmlElement {
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpeg',
+  'image/gif': 'gif',
+  'image/bmp': 'bmp',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+  'image/tiff': 'tiff',
+};
+
+function drawingXml(image: DocxImage, ctx: WriteContext): XmlElement {
+  const n = ++ctx.images;
+  const ext = IMAGE_EXTENSIONS[image.contentType] ?? 'bin';
+  const part = `/word/media/image${n}.${ext}`;
+  ctx.pkg.writePart(part, image.data, image.contentType);
+  const rel = ctx.pkg.addRelationship(MAIN, REL.image, part);
+  const id = ++ctx.drawings;
+  const size = { cx: Math.round(image.width), cy: Math.round(image.height) };
+  return el(
+    'w:drawing',
+    {},
+    el(
+      'wp:inline',
+      { distT: 0, distB: 0, distL: 0, distR: 0 },
+      el('wp:extent', size),
+      el('wp:effectExtent', { l: 0, t: 0, r: 0, b: 0 }),
+      el('wp:docPr', { id, name: `Picture ${id}`, descr: image.description }),
+      el(
+        'wp:cNvGraphicFramePr',
+        {},
+        el('a:graphicFrameLocks', { 'xmlns:a': NS.a, noChangeAspect: 1 }),
+      ),
+      el(
+        'a:graphic',
+        { 'xmlns:a': NS.a },
+        el(
+          'a:graphicData',
+          { uri: NS.pic },
+          el(
+            'pic:pic',
+            { 'xmlns:pic': NS.pic },
+            el(
+              'pic:nvPicPr',
+              {},
+              el('pic:cNvPr', { id: 0, name: `image${n}.${ext}` }),
+              el('pic:cNvPicPr'),
+            ),
+            el(
+              'pic:blipFill',
+              {},
+              el('a:blip', { 'r:embed': rel.id }),
+              el('a:stretch', {}, el('a:fillRect')),
+            ),
+            el(
+              'pic:spPr',
+              {},
+              el('a:xfrm', {}, el('a:off', { x: 0, y: 0 }), el('a:ext', size)),
+              el('a:prstGeom', { prst: 'rect' }, el('a:avLst')),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+function runXml(run: DocxRun, ctx: WriteContext): XmlElement {
   const children: XmlElement[] = [];
   for (const c of run.content) {
     if (c.type === 'text') {
@@ -36,6 +144,8 @@ function runXml(run: DocxRun): XmlElement {
       children.push(el('w:t', preserve, c.text));
     } else if (c.type === 'tab') {
       children.push(el('w:tab'));
+    } else if (c.type === 'image') {
+      children.push(drawingXml(c.image, ctx));
     } else {
       children.push(el('w:br', c.kind === 'line' ? {} : { 'w:type': c.kind }));
     }
@@ -43,40 +153,117 @@ function runXml(run: DocxRun): XmlElement {
   return el('w:r', {}, runPropertiesXml(run.properties), children);
 }
 
-function paragraphXml(p: DocxParagraph): XmlElement {
-  const styleId =
-    p.styleId ?? (p.headingLevel !== undefined ? `Heading${p.headingLevel}` : undefined);
-  const pPr = styleId !== undefined ? el('w:pPr', {}, el('w:pStyle', { 'w:val': styleId })) : null;
-  return el('w:p', {}, pPr, p.runs.map(runXml));
+/** Writes runs, wrapping consecutive runs that share a link in one `w:hyperlink`. */
+function runsXml(runs: DocxRun[], ctx: WriteContext): XmlElement[] {
+  const out: XmlElement[] = [];
+  for (let i = 0; i < runs.length;) {
+    const link = runs[i]!.link;
+    let j = i + 1;
+    while (j < runs.length && runs[j]!.link === link) j++;
+    const xml = runs.slice(i, j).map((r) => runXml(r, ctx));
+    if (link === undefined) out.push(...xml);
+    else if (link.startsWith('#')) out.push(el('w:hyperlink', { 'w:anchor': link.slice(1) }, xml));
+    else {
+      let id = ctx.links.get(link);
+      if (id === undefined) {
+        id = ctx.pkg.addRelationship(MAIN, REL.hyperlink, link, { external: true }).id;
+        ctx.links.set(link, id);
+      }
+      out.push(el('w:hyperlink', { 'r:id': id, 'w:history': 1 }, xml));
+    }
+    i = j;
+  }
+  return out;
 }
 
-function tableXml(t: DocxTable): XmlElement {
+const JC: Record<NonNullable<ParagraphProperties['align']>, string> = {
+  left: 'left',
+  center: 'center',
+  right: 'right',
+  justify: 'both',
+};
+
+function paragraphPropertiesXml(p: DocxParagraph, ctx: WriteContext): XmlElement | null {
+  const styleId =
+    p.styleId ?? (p.headingLevel !== undefined ? `Heading${p.headingLevel}` : undefined);
+  const props = p.properties ?? {};
+  const children: ChildInput[] = [
+    styleId !== undefined && el('w:pStyle', { 'w:val': styleId }),
+    toggle('w:keepNext', props.keepNext),
+    toggle('w:keepLines', props.keepLines),
+    toggle('w:pageBreakBefore', props.pageBreakBefore),
+  ];
+  if (p.numbering) {
+    const { numId, level, format, start } = p.numbering;
+    let levels = ctx.numbering.get(numId);
+    if (!levels) ctx.numbering.set(numId, (levels = new Map()));
+    if (!levels.has(level)) levels.set(level, { format, start });
+    children.push(
+      el('w:numPr', {}, el('w:ilvl', { 'w:val': level }), el('w:numId', { 'w:val': numId })),
+    );
+  }
+  const line = props.lineSpacing;
+  if (props.spaceBefore !== undefined || props.spaceAfter !== undefined || line) {
+    children.push(
+      el('w:spacing', {
+        'w:before': toTwips(props.spaceBefore),
+        'w:after': toTwips(props.spaceAfter),
+        'w:line': line && Math.round(line.value * (line.rule === 'auto' ? 240 : 20)),
+        'w:lineRule': line?.rule,
+      }),
+    );
+  }
+  const ind = {
+    'w:left': toTwips(props.indentLeft),
+    'w:right': toTwips(props.indentRight),
+    'w:firstLine': toTwips(props.firstLine),
+    'w:hanging': toTwips(props.hanging),
+  };
+  if (Object.values(ind).some((v) => v !== undefined)) children.push(el('w:ind', ind));
+  if (props.align !== undefined) children.push(el('w:jc', { 'w:val': JC[props.align] }));
+  return children.some(Boolean) ? el('w:pPr', {}, children) : null;
+}
+
+function paragraphXml(p: DocxParagraph, ctx: WriteContext): XmlElement {
+  return el('w:p', {}, paragraphPropertiesXml(p, ctx), runsXml(p.runs, ctx));
+}
+
+function tableXml(t: DocxTable, ctx: WriteContext): XmlElement {
   const columns = Math.max(
     1,
+    t.columnWidths?.length ?? 0,
     ...t.rows.map((r) => r.cells.reduce((n, c) => n + (c.gridSpan ?? 1), 0)),
   );
-  const colWidth = Math.floor(TEXT_WIDTH / columns);
-  const grid = Array.from({ length: columns }, () => el('w:gridCol', { 'w:w': colWidth }));
-  const rows = t.rows.map((row) =>
-    el(
+  const fallback = Math.floor(DEFAULT_TEXT_WIDTH_TWIPS / columns);
+  const widths = Array.from(
+    { length: columns },
+    (_, i) => toTwips(t.columnWidths?.[i]) ?? fallback,
+  );
+  const grid = widths.map((w) => el('w:gridCol', { 'w:w': w }));
+  const rows = t.rows.map((row) => {
+    let col = 0;
+    return el(
       'w:tr',
       {},
+      row.header && el('w:trPr', {}, el('w:tblHeader')),
       row.cells.map((cell) => {
         const span = cell.gridSpan ?? 1;
+        const width = widths.slice(col, col + span).reduce((a, b) => a + b, 0);
+        col += span;
         const tcPr = el(
           'w:tcPr',
           {},
-          el('w:tcW', { 'w:w': colWidth * span, 'w:type': 'dxa' }),
+          el('w:tcW', { 'w:w': width, 'w:type': 'dxa' }),
           span > 1 && el('w:gridSpan', { 'w:val': span }),
           cell.vMerge && el('w:vMerge', cell.vMerge === 'restart' ? { 'w:val': 'restart' } : {}),
         );
-        const blocks = cell.blocks.map(blockXml);
+        const blocks = cell.blocks.map((b) => blockXml(b, ctx));
         // A cell must end with a paragraph.
         if (cell.blocks.at(-1)?.type !== 'paragraph') blocks.push(el('w:p'));
         return el('w:tc', {}, tcPr, blocks);
       }),
-    ),
-  );
+    );
+  });
   return el(
     'w:tbl',
     {},
@@ -92,8 +279,43 @@ function tableXml(t: DocxTable): XmlElement {
   );
 }
 
-function blockXml(block: DocxBlock): XmlElement {
-  return block.type === 'paragraph' ? paragraphXml(block) : tableXml(block);
+function blockXml(block: DocxBlock, ctx: WriteContext): XmlElement {
+  return block.type === 'paragraph' ? paragraphXml(block, ctx) : tableXml(block, ctx);
+}
+
+const BULLETS = ['•', 'o', '▪'];
+const ORDERED_FORMATS = ['decimal', 'lowerLetter', 'lowerRoman'];
+
+/** One abstract numbering per list (numId), with the levels the paragraphs asked for. */
+function numberingXml(numbering: WriteContext['numbering']): XmlElement {
+  const ids = [...numbering.keys()].sort((a, b) => a - b);
+  const abstracts = ids.map((numId, index) => {
+    const levels = numbering.get(numId)!;
+    const bullet = (levels.get(0)?.format ?? [...levels.values()][0]?.format) === 'bullet';
+    return el(
+      'w:abstractNum',
+      { 'w:abstractNumId': index },
+      el('w:multiLevelType', { 'w:val': 'hybridMultilevel' }),
+      Array.from({ length: 9 }, (_, lvl) => {
+        const def = levels.get(lvl);
+        const format = def?.format ?? (bullet ? 'bullet' : ORDERED_FORMATS[lvl % 3]!);
+        const text = format === 'bullet' ? BULLETS[lvl % 3]! : `%${lvl + 1}.`;
+        return el(
+          'w:lvl',
+          { 'w:ilvl': lvl },
+          el('w:start', { 'w:val': def?.start ?? 1 }),
+          el('w:numFmt', { 'w:val': format }),
+          el('w:lvlText', { 'w:val': text }),
+          el('w:lvlJc', { 'w:val': 'left' }),
+          el('w:pPr', {}, el('w:ind', { 'w:left': 720 * (lvl + 1), 'w:hanging': 360 })),
+        );
+      }),
+    );
+  });
+  const nums = ids.map((numId, index) =>
+    el('w:num', { 'w:numId': numId }, el('w:abstractNumId', { 'w:val': index })),
+  );
+  return el('w:numbering', { 'xmlns:w': NS.w }, abstracts, nums);
 }
 
 function stylesXml(): XmlElement {
@@ -125,6 +347,16 @@ function stylesXml(): XmlElement {
       ),
     ),
   );
+  const paragraphStyle = (id: string, name: string, ...children: ChildInput[]) =>
+    el(
+      'w:style',
+      { 'w:type': 'paragraph', 'w:styleId': id },
+      el('w:name', { 'w:val': name }),
+      el('w:basedOn', { 'w:val': 'Normal' }),
+      el('w:next', { 'w:val': 'Normal' }),
+      el('w:qFormat'),
+      children,
+    );
   return el(
     'w:styles',
     { 'xmlns:w': NS.w },
@@ -156,14 +388,28 @@ function stylesXml(): XmlElement {
       el('w:qFormat'),
     ),
     headings,
-    el(
-      'w:style',
-      { 'w:type': 'paragraph', 'w:styleId': 'Title' },
-      el('w:name', { 'w:val': 'Title' }),
-      el('w:basedOn', { 'w:val': 'Normal' }),
-      el('w:next', { 'w:val': 'Normal' }),
-      el('w:qFormat'),
+    paragraphStyle(
+      'Title',
+      'Title',
+      el('w:pPr', {}, el('w:spacing', { 'w:after': 0, 'w:line': 240, 'w:lineRule': 'auto' })),
       el('w:rPr', {}, el('w:sz', { 'w:val': 56 }), el('w:szCs', { 'w:val': 56 })),
+    ),
+    paragraphStyle(
+      'NoSpacing',
+      'No Spacing',
+      el('w:pPr', {}, el('w:spacing', { 'w:after': 0, 'w:line': 240, 'w:lineRule': 'auto' })),
+    ),
+    paragraphStyle(
+      'Quote',
+      'Quote',
+      el(
+        'w:pPr',
+        {},
+        el('w:spacing', { 'w:before': 200, 'w:after': 160 }),
+        el('w:ind', { 'w:left': 864, 'w:right': 864 }),
+        el('w:jc', { 'w:val': 'center' }),
+      ),
+      el('w:rPr', {}, el('w:i'), el('w:color', { 'w:val': '404040' })),
     ),
     el(
       'w:style',
@@ -217,33 +463,47 @@ function stylesXml(): XmlElement {
 /** Creates a new .docx package from paragraphs and tables. */
 export function createDocxPackage(input: DocxWriteInput): OpcPackage {
   const pkg = OpcPackage.create();
+  pkg.writeXml(MAIN, createDocument(el('w:document')), CT.docxMain);
+  pkg.addRelationship('/', REL.officeDocument, MAIN);
+  pkg.writeXml('/word/styles.xml', createDocument(stylesXml()), CT.docxStyles);
+  pkg.addRelationship(MAIN, REL.styles, '/word/styles.xml');
+  const ctx: WriteContext = { pkg, images: 0, drawings: 0, links: new Map(), numbering: new Map() };
+  const body = input.blocks.map((b) => blockXml(b, ctx));
+  const s = input.section;
+  const margins = s?.margins ?? { top: 72, right: 72, bottom: 72, left: 72 };
   const document = el(
     'w:document',
-    { 'xmlns:w': NS.w, 'xmlns:r': NS.r },
+    { 'xmlns:w': NS.w, 'xmlns:r': NS.r, 'xmlns:wp': NS.wp },
     el(
       'w:body',
       {},
-      input.blocks.map(blockXml),
+      body,
       el(
         'w:sectPr',
         {},
-        el('w:pgSz', { 'w:w': 12240, 'w:h': 15840 }),
+        el('w:pgSz', {
+          'w:w': toTwips(s?.pageWidth) ?? 12240,
+          'w:h': toTwips(s?.pageHeight) ?? 15840,
+          'w:orient': s?.orientation,
+        }),
         el('w:pgMar', {
-          'w:top': 1440,
-          'w:right': 1440,
-          'w:bottom': 1440,
-          'w:left': 1440,
-          'w:header': 720,
-          'w:footer': 720,
+          'w:top': toTwips(margins.top),
+          'w:right': toTwips(margins.right),
+          'w:bottom': toTwips(margins.bottom),
+          'w:left': toTwips(margins.left),
+          'w:header': toTwips(s?.headerDistance) ?? 720,
+          'w:footer': toTwips(s?.footerDistance) ?? 720,
           'w:gutter': 0,
         }),
       ),
     ),
   );
-  pkg.writeXml('/word/document.xml', createDocument(document), CT.docxMain);
-  pkg.addRelationship('/', REL.officeDocument, '/word/document.xml');
-  pkg.writeXml('/word/styles.xml', createDocument(stylesXml()), CT.docxStyles);
-  pkg.addRelationship('/word/document.xml', REL.styles, '/word/styles.xml');
+  pkg.writeXml(MAIN, createDocument(document));
+  if (ctx.numbering.size) {
+    const numbering = createDocument(numberingXml(ctx.numbering));
+    pkg.writeXml('/word/numbering.xml', numbering, CT.docxNumbering);
+    pkg.addRelationship(MAIN, REL.numbering, '/word/numbering.xml');
+  }
   addDocProps(pkg, input.coreProperties ?? {});
   return pkg;
 }
