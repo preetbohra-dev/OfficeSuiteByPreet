@@ -1,0 +1,237 @@
+import { useEffect, useMemo, useState } from 'react';
+import { APPS, DOCUMENT_KINDS, dirName, type RecentFile } from '../../shared/documents';
+import { AppIcon } from './AppIcon';
+
+type Tab = 'recent' | 'pinned';
+type Section = 'home' | 'new' | 'open';
+
+function greeting(now: Date): string {
+  const hour = now.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function formatOpened(openedAt: number, now: number): string {
+  const date = new Date(openedAt);
+  const days = Math.floor((now - openedAt) / 86_400_000);
+  if (days < 1 && new Date(now).getDate() === date.getDate()) {
+    return `Today, ${date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  }
+  if (days < 2) return 'Yesterday';
+  return date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export function Home() {
+  const api = window.workdeck;
+  const [section, setSection] = useState<Section>('home');
+  const [tab, setTab] = useState<Tab>('recent');
+  const [query, setQuery] = useState('');
+  const [recent, setRecent] = useState<RecentFile[]>([]);
+
+  useEffect(() => {
+    api.setTitle('Workdeck');
+    const refresh = () => void api.listRecent().then(setRecent);
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [api]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return recent
+      .filter((f) => tab === 'recent' || f.pinned)
+      .filter((f) => !q || f.name.toLowerCase().includes(q));
+  }, [recent, tab, query]);
+
+  const now = Date.now();
+
+  return (
+    <div className="home">
+      <nav className="home__rail" aria-label="Workdeck">
+        <div className="home__brand">Workdeck</div>
+        <RailButton
+          icon="⌂"
+          label="Home"
+          active={section === 'home'}
+          onClick={() => setSection('home')}
+        />
+        <RailButton
+          icon="＋"
+          label="New"
+          active={section === 'new'}
+          onClick={() => setSection('new')}
+        />
+        <RailButton
+          icon="▤"
+          label="Open"
+          active={section === 'open'}
+          onClick={() => void api.showOpenDialog()}
+        />
+        <div className="home__rail-spacer" />
+        <div className="home__version">Version {api.version}</div>
+      </nav>
+
+      <main className="home__main">
+        <header className="home__header">
+          <h1>{greeting(new Date())}</h1>
+          <input
+            className="home__search"
+            type="search"
+            placeholder="Search recent files"
+            aria-label="Search recent files"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </header>
+
+        <section aria-labelledby="new-heading">
+          <h2 id="new-heading">New</h2>
+          <div className="home__new">
+            {DOCUMENT_KINDS.map((kind) => (
+              <button
+                key={kind}
+                className={`new-tile new-tile--${kind}`}
+                onClick={() => void api.openWindow({ view: kind })}
+              >
+                <span className="new-tile__page">
+                  <AppIcon kind={kind} size={40} />
+                </span>
+                <span className="new-tile__label">{APPS[kind].newLabel}</span>
+                <span className="new-tile__app">{APPS[kind].name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {section !== 'new' && (
+          <section className="home__files" aria-label="Files">
+            <div className="home__tabs" role="tablist">
+              <TabButton tab="recent" current={tab} onSelect={setTab}>
+                Recent
+              </TabButton>
+              <TabButton tab="pinned" current={tab} onSelect={setTab}>
+                Pinned
+              </TabButton>
+            </div>
+
+            {shown.length === 0 ? (
+              <div className="home__empty">
+                {query
+                  ? 'No files match your search.'
+                  : tab === 'pinned'
+                    ? 'Pin files you use often and they will stay at the top.'
+                    : 'Files you open will show up here. Create a new file or open one to get started.'}
+                {!query && (
+                  <button className="link-button" onClick={() => void api.showOpenDialog()}>
+                    Open a file…
+                  </button>
+                )}
+              </div>
+            ) : (
+              <table className="files">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Location</th>
+                    <th>Opened</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((file) => (
+                    <tr
+                      key={file.path}
+                      tabIndex={0}
+                      onDoubleClick={() =>
+                        void api.openWindow({ view: file.kind, path: file.path })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter')
+                          void api.openWindow({ view: file.kind, path: file.path });
+                      }}
+                    >
+                      <td className="files__name">
+                        <AppIcon kind={file.kind} size={22} />
+                        <button
+                          className="link-button"
+                          onClick={() => void api.openWindow({ view: file.kind, path: file.path })}
+                        >
+                          {file.name}
+                        </button>
+                      </td>
+                      <td className="files__location" title={file.path}>
+                        {dirName(file.path)}
+                      </td>
+                      <td className="files__date">{formatOpened(file.openedAt, now)}</td>
+                      <td className="files__actions">
+                        <button
+                          className="icon-button"
+                          title={file.pinned ? 'Unpin' : 'Pin to list'}
+                          aria-pressed={!!file.pinned}
+                          onClick={() =>
+                            void api.setPinned(file.path, !file.pinned).then(setRecent)
+                          }
+                        >
+                          {file.pinned ? '★' : '☆'}
+                        </button>
+                        <button
+                          className="icon-button"
+                          title="Show in folder"
+                          onClick={() => void api.revealInFolder(file.path)}
+                        >
+                          ↗
+                        </button>
+                        <button
+                          className="icon-button"
+                          title="Remove from list"
+                          onClick={() => void api.removeRecent(file.path).then(setRecent)}
+                        >
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function RailButton(props: { icon: string; label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      className={`rail-button${props.active ? ' rail-button--active' : ''}`}
+      aria-current={props.active ? 'page' : undefined}
+      onClick={props.onClick}
+    >
+      <span className="rail-button__icon" aria-hidden="true">
+        {props.icon}
+      </span>
+      {props.label}
+    </button>
+  );
+}
+
+function TabButton(props: {
+  tab: Tab;
+  current: Tab;
+  onSelect: (tab: Tab) => void;
+  children: string;
+}) {
+  const selected = props.tab === props.current;
+  return (
+    <button
+      role="tab"
+      aria-selected={selected}
+      className={`tab${selected ? ' tab--selected' : ''}`}
+      onClick={() => props.onSelect(props.tab)}
+    >
+      {props.children}
+    </button>
+  );
+}

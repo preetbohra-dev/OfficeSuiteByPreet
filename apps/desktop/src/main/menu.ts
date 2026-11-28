@@ -1,0 +1,77 @@
+import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron';
+import { IPC } from '../shared/api';
+import { APPS, DOCUMENT_KINDS, type DocumentKind } from '../shared/documents';
+
+interface MenuActions {
+  newDocument(kind: DocumentKind): void;
+  open(): void;
+  home(): void;
+}
+
+/** Sends a command to the focused window's renderer, which runs it through its registry. */
+function send(command: string): void {
+  BrowserWindow.getFocusedWindow()?.webContents.send(IPC.menuCommand, command);
+}
+
+export function buildMenu(actions: MenuActions): void {
+  const isMac = process.platform === 'darwin';
+  const newItems: MenuItemConstructorOptions[] = DOCUMENT_KINDS.map((kind, i) => ({
+    label: `New ${APPS[kind].label}`,
+    accelerator: i === 0 ? 'CmdOrCtrl+N' : undefined,
+    click: () => actions.newDocument(kind),
+  }));
+
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac ? [{ role: 'appMenu' as const }] : []),
+    {
+      label: '&File',
+      submenu: [
+        ...newItems,
+        { type: 'separator' },
+        { label: 'Open…', accelerator: 'CmdOrCtrl+O', click: () => actions.open() },
+        {
+          id: 'home',
+          label: 'Home',
+          accelerator: 'CmdOrCtrl+Shift+H',
+          click: () => actions.home(),
+        },
+        { type: 'separator' },
+        { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => send('file.save') },
+        {
+          label: 'Save As…',
+          accelerator: 'CmdOrCtrl+Shift+S',
+          click: () => send('file.saveAs'),
+        },
+        { label: 'Print…', accelerator: 'CmdOrCtrl+P', click: () => send('file.print') },
+        { type: 'separator' },
+        isMac ? { role: 'close' } : { role: 'quit', label: 'Exit' },
+      ],
+    },
+    { role: 'editMenu' },
+    {
+      label: '&View',
+      submenu: [
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { role: 'resetZoom' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        ...(app.isPackaged
+          ? []
+          : [{ type: 'separator' as const }, { role: 'toggleDevTools' as const }]),
+      ],
+    },
+    { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        {
+          label: 'Command Palette',
+          accelerator: 'CmdOrCtrl+Shift+P',
+          click: () => send('app.commandPalette'),
+        },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
