@@ -1,0 +1,92 @@
+name: Release
+
+# Builds the unsigned installers for both systems. On a v* tag the files go on a GitHub
+# release; run by hand or from a desktop-* branch, they are only kept as workflow artifacts.
+on:
+  push:
+    tags: ['v*']
+    branches: ['desktop-*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version --no-git-tag-version --allow-same-version -w @workdeck/desktop "${GITHUB_REF_NAME#v}"
+      - name: Installer and zip
+        run: npm run dist -w @workdeck/desktop -- --win --x64
+      - name: The installed program runs
+        shell: bash
+        env:
+          WORKDECK_EXECUTABLE: ${{ github.workspace }}\apps\desktop\release\win-unpacked\Workdeck.exe
+        run: cd apps/desktop && npx playwright test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.zip
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm version --no-git-tag-version --allow-same-version -w @workdeck/desktop "${GITHUB_REF_NAME#v}"
+      - name: Disk image and zip (universal, ad-hoc signed)
+        run: npm run dist -w @workdeck/desktop -- --mac --universal
+      - name: The signature is ad hoc and valid
+        run: |
+          app=apps/desktop/release/mac-universal/Workdeck.app
+          codesign --verify --deep --strict "$app"
+          codesign -dv "$app" 2>&1 | grep -q 'Signature=adhoc'
+      - name: The packaged program runs
+        env:
+          WORKDECK_EXECUTABLE: ${{ github.workspace }}/apps/desktop/release/mac-universal/Workdeck.app/Contents/MacOS/Workdeck
+        run: cd apps/desktop && npx playwright test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ci, windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --generate-notes \
+            --notes "Workdeck is not code-signed yet, so your computer will warn you the first time:
+
+          - **Windows:** on the blue SmartScreen window choose **More info**, then **Run anyway**.
+          - **Mac:** drag Workdeck to Applications and open it. When macOS refuses, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**."
