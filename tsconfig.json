@@ -4,6 +4,7 @@
     { "path": "packages/core" },
     { "path": "packages/formats-ooxml" },
     { "path": "packages/formula" },
+    { "path": "packages/ui" },
     { "path": "apps/desktop" }
   ]
 }

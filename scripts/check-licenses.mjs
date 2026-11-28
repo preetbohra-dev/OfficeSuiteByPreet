@@ -32,7 +32,8 @@ const ALLOWED = new Set([
 
 // Extra licences allowed only for dev dependencies (build and test tooling that never ships
 // inside the app). MPL-2.0 is file-level copyleft; fine for tools such as lightningcss.
-const ALLOWED_DEV_ONLY = new Set(['MPL-2.0']);
+// MIT-0 is MIT without the attribution clause (jsdom's CSS parser helpers, test-only).
+const ALLOWED_DEV_ONLY = new Set(['MPL-2.0', 'MIT-0']);
 
 // Known-good packages whose licence field is missing or not on the allowlist, keyed by package
 // name. Each entry needs a reason. Keep this list short and reviewed.
