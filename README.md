@@ -25,6 +25,8 @@ Workdeck releases are not code-signed, so your system warns you the first time y
 
 You only need to do this once per install.
 
+> **Windows 11 with Smart App Control on:** Smart App Control blocks unsigned apps completely, with no **Run anyway** button, so Workdeck cannot run on those PCs. It is on by default on some new Windows 11 installs; check under **Windows Security > App & browser control > Smart App Control settings**. Turning it off lets Workdeck run, but Windows cannot turn Smart App Control back on without resetting or reinstalling Windows, so only do this if you accept that trade-off.
+
 ## Build from source
 
 You need [Node.js 24](https://nodejs.org/) and Git.

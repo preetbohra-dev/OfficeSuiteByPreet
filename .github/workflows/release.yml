@@ -88,5 +88,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --generate-notes \
             --notes "Workdeck is not code-signed yet, so your computer will warn you the first time:
 
-          - **Windows:** on the blue SmartScreen window choose **More info**, then **Run anyway**.
+          - **Windows:** on the blue SmartScreen window choose **More info**, then **Run anyway**. On Windows 11 with Smart App Control on, unsigned apps are blocked with no override; see the README.
           - **Mac:** drag Workdeck to Applications and open it. When macOS refuses, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**."
