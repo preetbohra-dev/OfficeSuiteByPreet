@@ -85,7 +85,7 @@ metric-compatible fonts; `CachingMeasurer` memoises any measurer.
    body area as an old page past the changed range, the remaining old pages are reused (shifted
    by `delta`) and the result lists the changed pages. Pagination is a pure function of the state
    at each page start, which is what makes this safe: a fuzz test checks that incremental
-   relayout equals a full relayout over hundreds of random edits.
+   relayout equals a full relayout over 160 random edits.
 
 ## Performance (fake measurer, dev laptop)
 

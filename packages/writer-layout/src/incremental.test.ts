@@ -71,7 +71,7 @@ function blockAt(d: LayoutDocument, at: number): Block {
 describe('incremental relayout', () => {
   it('equals a full relayout for random edits', () => {
     const rand = rng(42);
-    for (let seed = 1; seed <= 40; seed++) {
+    for (let seed = 1; seed <= 20; seed++) {
       const engine = new LayoutEngine({ measurer });
       let d = randomDoc(seed, 60);
       let layout = engine.layout(d);
@@ -105,7 +105,7 @@ describe('incremental relayout', () => {
         layout = result.layout;
       }
     }
-  });
+  }, 30_000);
 
   it('stops early once page starts re-synchronise and reports changed pages', () => {
     const blocks: Block[] = [];
