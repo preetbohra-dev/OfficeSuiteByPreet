@@ -39,14 +39,32 @@ const ORDERED_FORMATS = ['decimal', 'lowerLetter', 'lowerRoman'];
 /** The opened .docx, kept so saving can write unchanged blocks and unknown parts back as-is. */
 export interface DocxOriginal {
   bytes: Uint8Array;
-  /** Content of each imported paragraph/table at load time, by its body index. */
-  fingerprints: Map<number, string>;
+  /**
+   * Content of each imported paragraph/table at load time, by body index. Blocks from one
+   * content control share an index, so each entry lists them in document order.
+   */
+  fingerprints: Map<number, string[]>;
 }
 
 export interface LoadedDocument {
   doc: Node;
   coreProperties: CoreProperties;
   original?: DocxOriginal;
+}
+
+/** Fingerprints of the nodes that came from each body index, in document order. */
+function fingerprintsBySource(doc: Node): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  doc.descendants((node) => {
+    const src = node.attrs.src;
+    if (typeof src === 'number') {
+      const list = out.get(src);
+      if (list) list.push(fingerprint(node));
+      else out.set(src, [fingerprint(node)]);
+    }
+    return node.type.name !== 'table';
+  });
+  return out;
 }
 
 /** A node's content and attributes, ignoring where it came from. */
@@ -151,8 +169,13 @@ function paragraphAttrs(p: DocxParagraph, inList: boolean): Partial<ParagraphAtt
 
 function paragraphNodes(p: DocxParagraph, inList: boolean): NodeJSON[] {
   const attrs: Record<string, unknown> = paragraphAttrs(p, inList);
-  // Only a paragraph that stays one node can be written back verbatim.
-  if (p.source !== undefined && inlineSegments(p.runs).length === 1) attrs.src = p.source;
+  // Every piece of a paragraph split at page breaks shares its source, so an untouched
+  // paragraph is still written back whole.
+  if (p.source !== undefined) attrs.src = p.source;
+  const pageBreak = (): NodeJSON =>
+    p.source === undefined
+      ? { type: 'page_break' }
+      : { type: 'page_break', attrs: { src: p.source } };
   const para = (content: NodeJSON[]): NodeJSON => {
     const node: NodeJSON = { type: 'paragraph' };
     if (Object.keys(attrs).length) node.attrs = { ...attrs };
@@ -164,7 +187,7 @@ function paragraphNodes(p: DocxParagraph, inList: boolean): NodeJSON[] {
   const out: NodeJSON[] = [];
   const allEmpty = segments.every((s) => s.length === 0);
   segments.forEach((segment, i) => {
-    if (i > 0) out.push({ type: 'page_break' });
+    if (i > 0) out.push(pageBreak());
     if (!allEmpty) out.push(para(segment));
   });
   return out;
@@ -298,11 +321,7 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
     content: content.length ? content : [{ type: 'paragraph' }],
   };
   const doc = schema.nodeFromJSON(json);
-  const fingerprints = new Map<number, string>();
-  doc.descendants((node) => {
-    if (typeof node.attrs.src === 'number') fingerprints.set(node.attrs.src, fingerprint(node));
-    return node.type.name !== 'table';
-  });
+  const fingerprints = fingerprintsBySource(doc);
   return {
     doc,
     coreProperties: docx.coreProperties,
@@ -418,13 +437,32 @@ function paragraphOf(node: Node): DocxParagraph {
 interface ExportState {
   nextNumId: number;
   original?: DocxOriginal;
+  /** Body indexes whose blocks are all exactly as loaded, so they are written back verbatim. */
+  keep?: Set<number>;
+  /** Body indexes already written (a content control's later blocks are skipped). */
+  written?: Set<number>;
 }
 
-/** The body index to keep verbatim when `node` is exactly as it was loaded. */
-function unchangedSource(node: Node, state: ExportState): number | undefined {
+function exportState(doc: Node, original: DocxOriginal | undefined): ExportState {
+  if (!original) return { nextNumId: 1 };
+  const keep = new Set<number>();
+  for (const [src, now] of fingerprintsBySource(doc)) {
+    const then = original.fingerprints.get(src);
+    if (then && then.length === now.length && then.every((f, i) => f === now[i])) keep.add(src);
+  }
+  return { nextNumId: 1, original, keep, written: new Set() };
+}
+
+/**
+ * For an unchanged node: its body index to write verbatim, or `'skip'` when that index was
+ * already written. Undefined means the node is new or edited and must be generated.
+ */
+function unchangedSource(node: Node, state: ExportState): number | 'skip' | undefined {
   const src = node.attrs.src;
-  if (typeof src !== 'number' || !state.original) return undefined;
-  return state.original.fingerprints.get(src) === fingerprint(node) ? src : undefined;
+  if (typeof src !== 'number' || !state.keep?.has(src)) return undefined;
+  if (state.written!.has(src)) return 'skip';
+  state.written!.add(src);
+  return src;
 }
 
 /** Cells never hold raw blocks (only body-level blocks have a source). */
@@ -493,7 +531,7 @@ function listParagraphs(
       if (child.type.name === 'paragraph') {
         const source = unchangedSource(child, state);
         if (source !== undefined) {
-          out.push({ type: 'raw', source });
+          if (source !== 'skip') out.push({ type: 'raw', source });
           return;
         }
         const p = paragraphOf(child);
@@ -515,7 +553,7 @@ function blocksOf(parent: Node, state: ExportState, self = false): DocxPatchBloc
   const visit = (node: Node) => {
     const source = unchangedSource(node, state);
     if (source !== undefined) {
-      out.push({ type: 'raw', source });
+      if (source !== 'skip') out.push({ type: 'raw', source });
       return;
     }
     switch (node.type.name) {
@@ -552,7 +590,7 @@ export function docToDocx(
   original?: DocxOriginal,
 ): Uint8Array {
   const page = doc.attrs as PageAttrs;
-  const blocks = blocksOf(doc, { nextNumId: 1, original });
+  const blocks = blocksOf(doc, exportState(doc, original));
   const input = {
     coreProperties,
     section: {

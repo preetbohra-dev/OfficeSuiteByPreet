@@ -62,7 +62,8 @@ function slidesContent(bytes: Uint8Array): string {
   const deck = importPptx(bytes, new MediaStore());
   const texts: string[] = [];
   JSON.stringify(deck, (key, value: unknown) => {
-    if (key === 'text' && typeof value === 'string') texts.push(value);
+    // Empty runs carry no text and saving drops them, so they don't count.
+    if (key === 'text' && typeof value === 'string' && value) texts.push(value);
     return value;
   });
   return JSON.stringify({ slides: deck.slides.length, texts });

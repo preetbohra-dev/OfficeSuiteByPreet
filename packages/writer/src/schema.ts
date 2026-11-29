@@ -252,6 +252,8 @@ const nodes: Record<string, NodeSpec> = {
   page_break: {
     group: 'block',
     atom: true,
+    // Like a paragraph's `src`: the docx paragraph this break was split from.
+    attrs: { src: { default: null } },
     selectable: true,
     parseDOM: [
       { tag: 'div.wd-page-break' },

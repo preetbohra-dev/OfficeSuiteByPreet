@@ -454,10 +454,13 @@ function readBlocks(parent: XmlElement, ctx: ReadContext, isBody = false): DocxB
       const block = local === 'p' ? readParagraph(c, ctx) : readTable(c, ctx);
       if (isBody) block.source = index;
       blocks.push(block);
-    } else if (local === 'sdt') {
-      const content = findChild(c, W, 'sdtContent');
-      if (content) blocks.push(...readBlocks(content, ctx));
-    } else if (local === 'customXml') blocks.push(...readBlocks(c, ctx));
+    } else if (local === 'sdt' || local === 'customXml') {
+      const content = local === 'sdt' ? findChild(c, W, 'sdtContent') : c;
+      const inner = content ? readBlocks(content, ctx) : [];
+      // A content control is kept or rewritten as a whole, so its blocks share its index.
+      if (isBody) for (const block of inner) block.source = index;
+      blocks.push(...inner);
+    }
   });
   return blocks;
 }
