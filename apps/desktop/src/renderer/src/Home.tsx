@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   APPS,
   EDITOR_KINDS,
+  baseName,
+  kindFromPath,
   dirName,
   type RecentFile,
   type RecoveredFile,
 } from '../../shared/documents';
+import type { ContentMatch } from '../../shared/search';
 import type { UpdateInfo } from '../../shared/updates';
 import logoUrl from '../../../build/icon.svg';
 import { AppIcon } from './AppIcon';
@@ -38,6 +41,26 @@ export function Home() {
   const [recent, setRecent] = useState<RecentFile[]>([]);
   const [recovered, setRecovered] = useState<RecoveredFile[]>([]);
   const [update, setUpdate] = useState<UpdateInfo>();
+  const [inside, setInside] = useState<ContentMatch[]>([]);
+
+  // Searching file contents waits for a pause in typing.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setInside([]);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      void api.searchContents(q).then((found) => {
+        if (current) setInside(found);
+      });
+    }, 250);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [api, query]);
 
   useEffect(() => {
     void api.checkForUpdate().then(setUpdate);
@@ -172,6 +195,33 @@ export function Home() {
                 Pinned
               </TabButton>
             </div>
+
+            {inside.length > 0 && (
+              <section className="home__inside" aria-labelledby="inside-heading">
+                <h2 id="inside-heading">Found inside files</h2>
+                <ul>
+                  {inside.map((m) => {
+                    const kind = kindFromPath(m.path);
+                    return (
+                      <li key={m.path}>
+                        {kind && <AppIcon kind={kind} size={22} />}
+                        <button
+                          className="link-button"
+                          onClick={() => kind && void api.openWindow({ view: kind, path: m.path })}
+                        >
+                          {baseName(m.path)}
+                        </button>
+                        <span className="home__snippet">
+                          {m.before}
+                          <mark>{m.match}</mark>
+                          {m.after}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
 
             {shown.length === 0 ? (
               <div className="home__empty">

@@ -31,6 +31,7 @@ const api: WorkdeckApi = {
   readRecovered: (id) => ipcRenderer.invoke(IPC.readRecovered, id),
   discardRecovered: (id) => ipcRenderer.invoke(IPC.discardRecovered, id),
   checkForUpdate: () => ipcRenderer.invoke(IPC.checkForUpdate),
+  searchContents: (query) => ipcRenderer.invoke(IPC.searchContents, query),
   onMenuCommand: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, command: string) => listener(command);
     ipcRenderer.on(IPC.menuCommand, handler);

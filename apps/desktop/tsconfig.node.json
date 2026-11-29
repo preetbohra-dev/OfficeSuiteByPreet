@@ -13,5 +13,13 @@
     "src/main",
     "src/preload",
     "src/shared"
+  ],
+  "references": [
+    {
+      "path": "../../packages/formats-ooxml"
+    },
+    {
+      "path": "../../packages/formats-odf"
+    }
   ]
 }

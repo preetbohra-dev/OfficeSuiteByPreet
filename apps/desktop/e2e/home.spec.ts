@@ -350,6 +350,33 @@ test('an RTF file opens in Writer with its formatting', async () => {
   await expect(page.locator('strong', { hasText: 'reader' })).toBeVisible();
 });
 
+test('Home search finds words inside recent files', async () => {
+  const notes = join(userData, 'Notes.md');
+  const sales = join(userData, 'Sales.csv');
+  writeFileSync(notes, '# Plans\n\nShip the quarterly roadmap before the offsite.');
+  writeFileSync(sales, 'Region,Total\nNorth,42\n');
+  app = await launch(notes, sales);
+  await expect.poll(() => app.windows().length).toBe(2);
+  const [home] = await Promise.all([
+    app.waitForEvent('window'),
+    app.evaluate(({ Menu }) => {
+      Menu.getApplicationMenu()?.getMenuItemById('home')?.click();
+    }),
+  ]);
+  const search = home.getByLabel('Search recent files');
+  await search.fill('roadmap');
+  const found = home.getByRole('region', { name: 'Found inside files' });
+  await expect(found.getByRole('button', { name: 'Notes.md' })).toBeVisible();
+  await expect(found.locator('mark')).toHaveText('roadmap');
+  await expect(found.getByText(/Ship the quarterly/)).toBeVisible();
+  await expect(found.getByRole('button', { name: 'Sales.csv' })).toHaveCount(0);
+
+  await search.fill('north');
+  await expect(found.getByRole('button', { name: 'Sales.csv' })).toBeVisible();
+  await search.fill('nowhere-to-be-found');
+  await expect(home.getByRole('region', { name: 'Found inside files' })).toHaveCount(0);
+});
+
 test('a file passed on the command line opens and joins the recent list', async () => {
   const file = join(userData, 'Quarterly Report.csv');
   writeFileSync(file, ['Region,Total', 'North,42', ''].join('\n'));

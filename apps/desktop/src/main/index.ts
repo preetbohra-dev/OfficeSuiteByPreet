@@ -25,6 +25,7 @@ import {
   readRecovered,
   snapshot,
 } from './recovery';
+import { searchRecent } from './search';
 import { loadTheme, setTheme } from './theme';
 import { checkForUpdate } from './updates';
 import { openWindow, setDirty } from './windows';
@@ -87,6 +88,9 @@ function registerIpc(): void {
     return listRecovered();
   });
   ipcMain.handle(IPC.checkForUpdate, () => checkForUpdate());
+  ipcMain.handle(IPC.searchContents, (_e, query: unknown) =>
+    typeof query === 'string' ? searchRecent(query.slice(0, 200)) : [],
+  );
   ipcMain.handle(IPC.showOpenDialog, (e, kind?: DocumentKind) =>
     showOpenDialog(BrowserWindow.fromWebContents(e.sender), kind),
   );

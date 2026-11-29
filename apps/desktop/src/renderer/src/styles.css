@@ -420,3 +420,28 @@ h2 {
   color: var(--wd-text-subtle, #666);
   font-size: 12px;
 }
+
+.home__inside ul {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.home__inside li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.home__snippet {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home__snippet mark {
+  background: color-mix(in srgb, var(--focus) 25%, transparent);
+  color: var(--text);
+}

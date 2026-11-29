@@ -28,6 +28,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@workdeck/core": "*",
+    "@workdeck/formats-odf": "*",
+    "@workdeck/formats-ooxml": "*",
     "@workdeck/pdf": "*",
     "@workdeck/sheets": "*",
     "@workdeck/slides": "*",
