@@ -449,6 +449,8 @@ function paragraphOf(node: Node): DocxParagraph {
 
 interface ExportState {
   nextNumId: number;
+  /** Width of the text column in points (table of contents page numbers align to it). */
+  textWidth: number;
   original?: DocxOriginal;
   /** Body indexes whose blocks are all exactly as loaded, so they are written back verbatim. */
   keep?: Set<number>;
@@ -457,13 +459,15 @@ interface ExportState {
 }
 
 function exportState(doc: Node, original: DocxOriginal | undefined): ExportState {
-  if (!original) return { nextNumId: 1 };
+  const page = doc.attrs as PageAttrs;
+  const textWidth = page.pageWidth - page.marginLeft - page.marginRight;
+  if (!original) return { nextNumId: 1, textWidth };
   const keep = new Set<number>();
   for (const [src, now] of fingerprintsBySource(doc)) {
     const then = original.fingerprints.get(src);
     if (then && then.length === now.length && then.every((f, i) => f === now[i])) keep.add(src);
   }
-  return { nextNumId: 1, original, keep, written: new Set() };
+  return { nextNumId: 1, textWidth, original, keep, written: new Set() };
 }
 
 /**
@@ -561,6 +565,29 @@ function listParagraphs(
   });
 }
 
+/** A table of contents entry: title, then a dot-leader tab to the right-aligned page number. */
+function tocEntryOf(entry: Node, textWidth: number): DocxParagraph {
+  let title = '';
+  let page = '';
+  entry.forEach((child) => {
+    if (child.marks.some((m) => m.type.name === 'toc_page')) page += child.text ?? '';
+    else title += child.text ?? '';
+  });
+  const level = Number(/^TOC(\d)$/.exec(entry.attrs.style as string)?.[1] ?? 0);
+  const p: DocxParagraph = {
+    type: 'paragraph',
+    runs: [{ properties: {}, content: [{ type: 'text', text: title }] }],
+  };
+  if (!level) return p;
+  p.styleId = entry.attrs.style as string;
+  p.properties = {
+    indentLeft: (level - 1) * 11,
+    tabs: [{ pos: textWidth, align: 'right', leader: 'dot' }],
+  };
+  p.runs[0]!.content.push({ type: 'tab' }, { type: 'text', text: page });
+  return p;
+}
+
 function blocksOf(parent: Node, state: ExportState, self = false): DocxPatchBlock[] {
   const out: DocxPatchBlock[] = [];
   const visit = (node: Node) => {
@@ -585,6 +612,9 @@ function blocksOf(parent: Node, state: ExportState, self = false): DocxPatchBloc
         break;
       case 'table':
         out.push(tableOf(node, state));
+        break;
+      case 'toc':
+        node.forEach((entry) => out.push(tocEntryOf(entry, state.textWidth)));
         break;
     }
   };

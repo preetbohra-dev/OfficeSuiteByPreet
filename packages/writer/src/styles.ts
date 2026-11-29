@@ -21,6 +21,8 @@ export interface ParagraphStyleDef {
   align?: 'left' | 'center' | 'right' | 'justify';
   /** Shortcut in @workdeck/core syntax. */
   shortcut?: string;
+  /** Used by features (like the table of contents), not offered in the styles gallery. */
+  hidden?: boolean;
 }
 
 export const DEFAULT_FONT_FAMILY = 'Calibri';
@@ -32,6 +34,18 @@ export function cssFontFamily(family: string): string {
     ? `${quoted}, Carlito, "Segoe UI", sans-serif`
     : `${quoted}, ${DEFAULT_FONT_FAMILY}, sans-serif`;
 }
+
+/** Table of contents entry styles, one per heading level. */
+const TOC_STYLES: ParagraphStyleDef[] = [1, 2, 3].map((level) => ({
+  id: `TOC${level}`,
+  name: `TOC ${level}`,
+  fontSize: 11,
+  spaceBefore: 0,
+  spaceAfter: 5,
+  lineSpacing: 1.08,
+  indentLeft: (level - 1) * 11,
+  hidden: true,
+}));
 
 export const PARAGRAPH_STYLES: ParagraphStyleDef[] = [
   { id: 'Normal', name: 'Normal', fontSize: 11, spaceBefore: 0, spaceAfter: 8, lineSpacing: 1.08 },
@@ -90,6 +104,7 @@ export const PARAGRAPH_STYLES: ParagraphStyleDef[] = [
     indentRight: 43.2,
     align: 'center',
   },
+  ...TOC_STYLES,
 ];
 
 const BY_ID = new Map(PARAGRAPH_STYLES.map((s) => [s.id, s]));

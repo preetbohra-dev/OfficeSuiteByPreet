@@ -39,6 +39,7 @@ describe('WriterApp', () => {
       'Home',
       'Insert',
       'Layout',
+      'References',
       'Review',
       'View',
     ]);

@@ -66,6 +66,14 @@ export interface ParagraphProperties {
   keepNext?: boolean;
   keepLines?: boolean;
   pageBreakBefore?: boolean;
+  /** Custom tab stops; `pos` is in points from the left indent's origin. */
+  tabs?: DocxTabStop[];
+}
+
+export interface DocxTabStop {
+  pos: number;
+  align: 'left' | 'center' | 'right';
+  leader?: 'dot';
 }
 
 /**

@@ -224,6 +224,17 @@ function paragraphPropertiesXml(p: DocxParagraph, ctx: WriteContext): XmlElement
       el('w:numPr', {}, el('w:ilvl', { 'w:val': level }), el('w:numId', { 'w:val': numId })),
     );
   }
+  if (props.tabs?.length) {
+    children.push(
+      el(
+        'w:tabs',
+        {},
+        props.tabs.map((t) =>
+          el('w:tab', { 'w:val': t.align, 'w:leader': t.leader, 'w:pos': toTwips(t.pos) }),
+        ),
+      ),
+    );
+  }
   const line = props.lineSpacing;
   if (props.spaceBefore !== undefined || props.spaceAfter !== undefined || line) {
     children.push(
@@ -433,6 +444,19 @@ function stylesXml(): XmlElement {
         el('w:jc', { 'w:val': 'center' }),
       ),
       el('w:rPr', {}, el('w:i'), el('w:color', { 'w:val': '404040' })),
+    ),
+    // Table of contents entries; Word names these "toc 1".."toc 3".
+    [1, 2, 3].map((level) =>
+      paragraphStyle(
+        `TOC${level}`,
+        `toc ${level}`,
+        el(
+          'w:pPr',
+          {},
+          el('w:spacing', { 'w:after': 100 }),
+          el('w:ind', { 'w:left': (level - 1) * 220 }),
+        ),
+      ),
     ),
     el(
       'w:style',

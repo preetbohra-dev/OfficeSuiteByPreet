@@ -248,3 +248,26 @@ test('Insert Page Number shows page numbers and saves them in the footer', async
   // The footer part holds a real PAGE field.
   expect(zip.includes(Buffer.from('word/footer1.xml'))).toBe(true);
 });
+
+test('References > Table of Contents lists headings with page numbers', async () => {
+  app = await launch();
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  const text = doc.locator('[contenteditable="true"]').first();
+  const box = (await text.boundingBox())!;
+  await doc.mouse.click(box.x + 120, box.y + 120);
+  await doc.keyboard.press('ControlOrMeta+Alt+1');
+  await doc.keyboard.type('Quarterly Results');
+  await doc.keyboard.press('Enter');
+  await doc.keyboard.type('Revenue grew in every region.');
+  await doc.keyboard.press('ControlOrMeta+Home');
+  await doc.getByRole('tab', { name: 'References', exact: true }).click();
+  await doc.getByRole('button', { name: /^Table of Contents/ }).click();
+  const toc = doc.locator('.wd-toc');
+  await expect(toc).toContainText('Quarterly Results');
+  await expect(toc.locator('.wd-toc-page')).toHaveText('1');
+  await doc.screenshot({ path: 'test-results/writer-toc.png' });
+});
