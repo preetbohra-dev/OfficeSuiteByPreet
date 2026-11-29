@@ -348,3 +348,41 @@ test('References > Insert Footnote numbers the note and puts its text at the pag
   await expect.poll(() => existsSync(target)).toBe(true);
   expect(readFileSync(target).includes(Buffer.from('word/footnotes.xml'))).toBe(true);
 });
+
+test('Review > Track Changes records typing and deleting until accepted', async () => {
+  const target = join(userData, 'Tracked.docx');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  const text = doc.locator('[contenteditable="true"]').first();
+  const box = (await text.boundingBox())!;
+  await doc.mouse.click(box.x + 120, box.y + 120);
+  await doc.keyboard.type('The plan is final');
+  await doc.keyboard.press('ControlOrMeta+Shift+E');
+  for (let i = 0; i < 5; i++) await doc.keyboard.press('Backspace');
+  await doc.keyboard.type('draft');
+  await doc.getByRole('tab', { name: 'Review', exact: true }).click();
+  await expect(doc.getByRole('button', { name: /^Track Changes/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(doc.locator('.wd-del')).toHaveText('final');
+  await expect(doc.locator('.wd-ins')).toHaveText('draft');
+  await expect(text).toContainText('The plan is draftfinal');
+  await doc.screenshot({ path: 'test-results/writer-track-changes.png' });
+
+  await doc.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => existsSync(target)).toBe(true);
+  expect(readFileSync(target).includes(Buffer.from('word/settings.xml'))).toBe(true);
+
+  await doc.getByRole('button', { name: 'Accept options' }).click();
+  await doc.getByRole('menuitem', { name: /Accept All Changes/ }).click();
+  await expect(doc.locator('.wd-del, .wd-ins')).toHaveCount(0);
+  await expect(text).toContainText('The plan is draft');
+});

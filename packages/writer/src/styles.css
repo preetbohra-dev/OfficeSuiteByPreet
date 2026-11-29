@@ -579,3 +579,14 @@
 .wd-footnote textarea:focus {
   background: rgb(79 70 229 / 6%);
 }
+
+/* ---------- Tracked changes ---------- */
+
+.wd-ins {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+.wd-del {
+  color: #b91c1c;
+  text-decoration: line-through;
+}

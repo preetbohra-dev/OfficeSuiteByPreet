@@ -63,6 +63,7 @@ export const REL = {
   footer: R + 'footer',
   comments: R + 'comments',
   footnotes: R + 'footnotes',
+  settings: R + 'settings',
   image: R + 'image',
 } as const;
 
@@ -90,6 +91,7 @@ export const CT = {
   docxHeader: 'application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml',
   docxFooter: 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml',
   docxComments: 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml',
+  docxSettings: 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml',
   docxFootnotes: 'application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml',
   xlsxMain: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml',
   xlsxWorksheet: 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml',

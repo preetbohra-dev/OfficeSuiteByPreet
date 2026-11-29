@@ -38,6 +38,15 @@ import {
 } from './commands';
 import { addComment, deleteAllComments, deleteComment, gotoComment } from './comments';
 import { insertFootnote } from './footnotes';
+import {
+  acceptAllChanges,
+  acceptChange,
+  gotoChange,
+  isTracking,
+  rejectAllChanges,
+  rejectChange,
+  toggleTrackChanges,
+} from './track';
 import { schema, type Alignment } from './schema';
 import { PARAGRAPH_STYLES } from './styles';
 
@@ -309,6 +318,31 @@ export function buildRegistry(): CommandRegistry<WriterCtx> {
     }),
     pm('review.nextComment', 'Next Comment', gotoComment(1), {
       isEnabled: (ctx) => can(ctx, gotoComment(1)),
+    }),
+    pm('review.trackChanges', 'Track Changes', toggleTrackChanges, {
+      shortcut: 'Mod+Shift+E',
+      keywords: ['revisions', 'redline', 'record changes'],
+      isChecked: (ctx) => !!ctx.editor && isTracking(ctx.editor.state),
+    }),
+    pm('review.accept', 'Accept', acceptChange, {
+      keywords: ['accept change', 'revision'],
+      isEnabled: (ctx) => can(ctx, acceptChange),
+    }),
+    pm('review.acceptAll', 'Accept All Changes', acceptAllChanges, {
+      isEnabled: (ctx) => can(ctx, acceptAllChanges),
+    }),
+    pm('review.reject', 'Reject', rejectChange, {
+      keywords: ['reject change', 'revision'],
+      isEnabled: (ctx) => can(ctx, rejectChange),
+    }),
+    pm('review.rejectAll', 'Reject All Changes', rejectAllChanges, {
+      isEnabled: (ctx) => can(ctx, rejectAllChanges),
+    }),
+    pm('review.previousChange', 'Previous Change', gotoChange(-1), {
+      isEnabled: (ctx) => can(ctx, gotoChange(-1)),
+    }),
+    pm('review.nextChange', 'Next Change', gotoChange(1), {
+      isEnabled: (ctx) => can(ctx, gotoChange(1)),
     }),
     {
       id: 'review.showComments',

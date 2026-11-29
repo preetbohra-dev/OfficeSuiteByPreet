@@ -1,6 +1,7 @@
 import type { CoreProperties } from '@workdeck/formats-ooxml';
 import type { Node } from 'prosemirror-model';
 import { schema } from '../schema';
+import { withChangesAccepted } from '../track';
 import { docToDocx, docxToDoc, type DocxOriginal } from './docx';
 import { docToMarkdown, markdownToDoc } from './markdown';
 import { docToText, textToDoc } from './text';
@@ -59,7 +60,8 @@ export function serializeDocument(
   coreProperties: CoreProperties,
   original?: DocxOriginal,
 ): Uint8Array {
-  if (format === 'txt') return encoder.encode(docToText(doc));
-  if (format === 'md') return encoder.encode(docToMarkdown(doc));
+  // Only .docx can hold tracked changes; other formats get the text as it would read accepted.
+  if (format === 'txt') return encoder.encode(docToText(withChangesAccepted(doc)));
+  if (format === 'md') return encoder.encode(docToMarkdown(withChangesAccepted(doc)));
   return docToDocx(doc, coreProperties, original);
 }

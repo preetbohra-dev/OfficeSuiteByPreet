@@ -21,6 +21,7 @@ import type {
   DocxTabStop,
   DocxNumbering,
   DocxParagraph,
+  DocxRevision,
   DocxRun,
   DocxSection,
   DocxTable,
@@ -256,6 +257,7 @@ function readRun(r: XmlElement, ctx: ReadContext): DocxRun {
     if (!inNamespace(c, W)) continue;
     switch (localName(c.name)) {
       case 't':
+      case 'delText':
         pushText(textContent(c));
         break;
       case 'tab':
@@ -295,16 +297,7 @@ function readRun(r: XmlElement, ctx: ReadContext): DocxRun {
 }
 
 /** Elements whose children are runs that belong to the surrounding paragraph. */
-const RUN_CONTAINERS = new Set([
-  'hyperlink',
-  'ins',
-  'moveTo',
-  'smartTag',
-  'fldSimple',
-  'customXml',
-  'dir',
-  'bdo',
-]);
+const RUN_CONTAINERS = new Set(['hyperlink', 'smartTag', 'fldSimple', 'customXml', 'dir', 'bdo']);
 
 function hyperlinkTarget(link: XmlElement, ctx: ReadContext): string | undefined {
   const id = getAttributeNS(link, R, 'id');
@@ -329,11 +322,20 @@ function commentMarker(c: XmlElement, ctx: ReadContext): boolean {
   return true;
 }
 
+/** Tracked changes; moves are read as a deletion and an insertion. */
+const REVISIONS: Record<string, DocxRevision['kind']> = {
+  ins: 'insert',
+  moveTo: 'insert',
+  del: 'delete',
+  moveFrom: 'delete',
+};
+
 function collectRuns(
   parent: XmlElement,
   out: DocxRun[],
   ctx: ReadContext,
   link?: string | undefined,
+  revision?: DocxRevision,
 ): void {
   for (const c of parent.children) {
     if (!inNamespace(c, W)) continue;
@@ -341,17 +343,27 @@ function collectRuns(
     if (local === 'r') {
       const run = readRun(c, ctx);
       if (link !== undefined) run.link = link;
+      if (revision) run.revision = revision;
       if (ctx.openComments.size) run.comments = [...ctx.openComments];
       const reference = findChild(c, W, 'commentReference');
       const id = reference && Number(getAttributeNS(reference, W, 'id'));
       if (Number.isInteger(id)) ctx.touchedComments.add(id!);
       out.push(run);
     } else if (commentMarker(c, ctx)) continue;
-    else if (local === 'hyperlink') collectRuns(c, out, ctx, hyperlinkTarget(c, ctx) ?? link);
-    else if (RUN_CONTAINERS.has(local)) collectRuns(c, out, ctx, link);
+    else if (local === 'hyperlink') {
+      collectRuns(c, out, ctx, hyperlinkTarget(c, ctx) ?? link, revision);
+    } else if (REVISIONS[local]) {
+      const change: DocxRevision = {
+        kind: REVISIONS[local],
+        author: getAttributeNS(c, W, 'author') ?? '',
+      };
+      const date = getAttributeNS(c, W, 'date');
+      if (date) change.date = date;
+      collectRuns(c, out, ctx, link, change);
+    } else if (RUN_CONTAINERS.has(local)) collectRuns(c, out, ctx, link, revision);
     else if (local === 'sdt') {
       const content = findChild(c, W, 'sdtContent');
-      if (content) collectRuns(content, out, ctx, link);
+      if (content) collectRuns(content, out, ctx, link, revision);
     }
   }
 }
@@ -560,6 +572,9 @@ export function readDocx(input: Uint8Array | OpcPackage): DocxDocument {
   if (commentsPart && pkg.hasPart(commentsPart)) {
     doc.comments = readComments(pkg.readXml(commentsPart).root);
   }
+  const settingsPart = pkg.findRelatedPart(info.mainPart, REL.settings);
+  const settings = settingsPart && pkg.hasPart(settingsPart) && pkg.readXml(settingsPart).root;
+  if (settings && onOff(findChild(settings, W, 'trackRevisions'))) doc.trackRevisions = true;
   const footnotesPart = pkg.findRelatedPart(info.mainPart, REL.footnotes);
   if (footnotesPart && pkg.hasPart(footnotesPart)) {
     doc.footnotes = readFootnotes(pkg.readXml(footnotesPart).root);
