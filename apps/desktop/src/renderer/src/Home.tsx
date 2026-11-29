@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   APPS,
   EDITOR_KINDS,
   baseName,
   kindFromPath,
   dirName,
+  type FileVersion,
   type RecentFile,
   type RecoveredFile,
 } from '../../shared/documents';
@@ -42,6 +43,7 @@ export function Home() {
   const [recovered, setRecovered] = useState<RecoveredFile[]>([]);
   const [update, setUpdate] = useState<UpdateInfo>();
   const [inside, setInside] = useState<ContentMatch[]>([]);
+  const [history, setHistory] = useState<{ path: string; versions: FileVersion[] }>();
 
   // Searching file contents waits for a pause in typing.
   useEffect(() => {
@@ -248,57 +250,103 @@ export function Home() {
                 </thead>
                 <tbody>
                   {shown.map((file) => (
-                    <tr
-                      key={file.path}
-                      tabIndex={0}
-                      onDoubleClick={() =>
-                        void api.openWindow({ view: file.kind, path: file.path })
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter')
-                          void api.openWindow({ view: file.kind, path: file.path });
-                      }}
-                    >
-                      <td className="files__name">
-                        <AppIcon kind={file.kind} size={22} />
-                        <button
-                          className="link-button"
-                          onClick={() => void api.openWindow({ view: file.kind, path: file.path })}
-                        >
-                          {file.name}
-                        </button>
-                      </td>
-                      <td className="files__location" title={file.path}>
-                        {dirName(file.path)}
-                      </td>
-                      <td className="files__date">{formatOpened(file.openedAt, now)}</td>
-                      <td className="files__actions">
-                        <button
-                          className="icon-button"
-                          title={file.pinned ? 'Unpin' : 'Pin to list'}
-                          aria-pressed={!!file.pinned}
-                          onClick={() =>
-                            void api.setPinned(file.path, !file.pinned).then(setRecent)
-                          }
-                        >
-                          {file.pinned ? '★' : '☆'}
-                        </button>
-                        <button
-                          className="icon-button"
-                          title="Show in folder"
-                          onClick={() => void api.revealInFolder(file.path)}
-                        >
-                          ↗
-                        </button>
-                        <button
-                          className="icon-button"
-                          title="Remove from list"
-                          onClick={() => void api.removeRecent(file.path).then(setRecent)}
-                        >
-                          ✕
-                        </button>
-                      </td>
-                    </tr>
+                    <Fragment key={file.path}>
+                      <tr
+                        tabIndex={0}
+                        onDoubleClick={() =>
+                          void api.openWindow({ view: file.kind, path: file.path })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter')
+                            void api.openWindow({ view: file.kind, path: file.path });
+                        }}
+                      >
+                        <td className="files__name">
+                          <AppIcon kind={file.kind} size={22} />
+                          <button
+                            className="link-button"
+                            onClick={() =>
+                              void api.openWindow({ view: file.kind, path: file.path })
+                            }
+                          >
+                            {file.name}
+                          </button>
+                        </td>
+                        <td className="files__location" title={file.path}>
+                          {dirName(file.path)}
+                        </td>
+                        <td className="files__date">{formatOpened(file.openedAt, now)}</td>
+                        <td className="files__actions">
+                          <button
+                            className="icon-button"
+                            title={file.pinned ? 'Unpin' : 'Pin to list'}
+                            aria-pressed={!!file.pinned}
+                            onClick={() =>
+                              void api.setPinned(file.path, !file.pinned).then(setRecent)
+                            }
+                          >
+                            {file.pinned ? '★' : '☆'}
+                          </button>
+                          <button
+                            className="icon-button"
+                            title="Version history"
+                            aria-label="Version history"
+                            aria-expanded={history?.path === file.path}
+                            onClick={() =>
+                              history?.path === file.path
+                                ? setHistory(undefined)
+                                : void api
+                                    .listVersions(file.path)
+                                    .then((versions) => setHistory({ path: file.path, versions }))
+                            }
+                          >
+                            ⟲
+                          </button>
+                          <button
+                            className="icon-button"
+                            title="Show in folder"
+                            onClick={() => void api.revealInFolder(file.path)}
+                          >
+                            ↗
+                          </button>
+                          <button
+                            className="icon-button"
+                            title="Remove from list"
+                            onClick={() => void api.removeRecent(file.path).then(setRecent)}
+                          >
+                            ✕
+                          </button>
+                        </td>
+                      </tr>
+                      {history?.path === file.path && (
+                        <tr className="files__history">
+                          <td colSpan={4}>
+                            {history.versions.length === 0 ? (
+                              'No earlier versions yet. Workdeck keeps one each time you save over this file.'
+                            ) : (
+                              <ul aria-label={`Versions of ${file.name}`}>
+                                {history.versions.map((v) => (
+                                  <li key={v.id}>
+                                    <span>{formatOpened(v.savedAt, now)}</span>
+                                    <span className="files__size">
+                                      {Math.max(1, Math.round(v.size / 1024))} KB
+                                    </span>
+                                    <button
+                                      className="link-button"
+                                      onClick={() =>
+                                        void api.openWindow({ view: file.kind, version: v.id })
+                                      }
+                                    >
+                                      Open a copy
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

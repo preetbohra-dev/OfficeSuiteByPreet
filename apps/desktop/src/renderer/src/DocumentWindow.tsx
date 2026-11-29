@@ -22,34 +22,48 @@ export function DocumentWindow({
   kind,
   path,
   recovered,
+  version,
 }: {
   kind: DocumentKind;
   path?: string;
   /** Id of an autosaved copy to open instead of a file. */
   recovered?: string;
+  /** Id of an earlier version to open as an unsaved copy. */
+  version?: string;
 }) {
   const app = APPS[kind];
   const [file, setFile] = useState<OpenedFile>();
   const [error, setError] = useState<string>();
   const host = useMemo(
     () =>
-      createHost(window.workdeck, kind, path, undefined, file && recovered ? file.name : undefined),
-    [kind, path, recovered, file],
+      createHost(
+        window.workdeck,
+        kind,
+        path,
+        undefined,
+        file && (recovered || version) ? file.name : undefined,
+      ),
+    [kind, path, recovered, version, file],
   );
-  const loading = (!!path || !!recovered) && !file && !error;
+  const loading = (!!path || !!recovered || !!version) && !file && !error;
 
   useEffect(() => {
-    if (!path && !recovered) {
+    if (!path && !recovered && !version) {
       window.workdeck.setTitle(`${app.label}1 - Workdeck ${app.name}`);
       return;
     }
-    (recovered ? window.workdeck.readRecovered(recovered) : window.workdeck.readFile(path!))
+    (recovered
+      ? window.workdeck.readRecovered(recovered)
+      : version
+        ? window.workdeck.readVersion(version)
+        : window.workdeck.readFile(path!)
+    )
       .then((opened) => {
         setFile(opened);
         window.workdeck.setTitle(`${opened.name} - Workdeck ${app.name}`);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-  }, [app, path, recovered]);
+  }, [app, path, recovered, version]);
 
   if (error) {
     return (

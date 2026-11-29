@@ -26,6 +26,7 @@ import {
   snapshot,
 } from './recovery';
 import { searchRecent } from './search';
+import { isVersion, listVersions, readVersion } from './versions';
 import { loadTheme, setTheme } from './theme';
 import { checkForUpdate } from './updates';
 import { openWindow, setDirty } from './windows';
@@ -75,6 +76,7 @@ function registerIpc(): void {
     if (target.path && !isApproved(target.path)) throw new Error('Unknown file.');
     if (target.recovered && !(await isRecoverable(target.recovered)))
       throw new Error('Unknown recovered file.');
+    if (target.version && !(await isVersion(target.version))) throw new Error('Unknown version.');
     openWindow(target);
   });
   ipcMain.on(IPC.autosave, (e, data: Uint8Array) => {
@@ -88,6 +90,10 @@ function registerIpc(): void {
     return listRecovered();
   });
   ipcMain.handle(IPC.checkForUpdate, () => checkForUpdate());
+  ipcMain.handle(IPC.listVersions, (_e, path: string) =>
+    isApproved(path) ? listVersions(path) : [],
+  );
+  ipcMain.handle(IPC.readVersion, (_e, id: string) => readVersion(id));
   ipcMain.handle(IPC.searchContents, (_e, query: unknown) =>
     typeof query === 'string' ? searchRecent(query.slice(0, 200)) : [],
   );

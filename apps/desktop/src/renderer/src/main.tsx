@@ -24,7 +24,12 @@ void (target.view === 'home' ? Promise.resolve() : loadDefaultFonts()).then(() =
       {target.view === 'home' ? (
         <Home />
       ) : (
-        <DocumentWindow kind={target.view} path={target.path} recovered={target.recovered} />
+        <DocumentWindow
+          kind={target.view}
+          path={target.path}
+          recovered={target.recovered}
+          version={target.version}
+        />
       )}
     </StrictMode>,
   ),

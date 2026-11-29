@@ -11,6 +11,7 @@ import {
   type OpenedFile,
   type RecentFile,
 } from '../shared/documents';
+import { keepVersion } from './versions';
 
 /**
  * Paths the renderer may read or write: only files the user picked in a dialog,
@@ -101,6 +102,8 @@ export async function writeApproved(path: string, data: Uint8Array): Promise<voi
   if (!isApproved(path) || !kindFromPath(path)) {
     throw new Error('Workdeck can only save to files you chose.');
   }
+  // The contents being replaced go into the file's version history first.
+  await keepVersion(path).catch(() => {});
   // Same write-then-rename, so a failed save never truncates the user's file.
   const temp = `${path}.workdeck-saving`;
   await writeFile(temp, data);

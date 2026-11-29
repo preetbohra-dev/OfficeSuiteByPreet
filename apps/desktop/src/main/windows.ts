@@ -69,7 +69,8 @@ export function openWindow(target: WindowTarget): BrowserWindow {
       shown &&
       ((target.view === 'home' && shown.view === 'home') ||
         (target.path && shown.path && samePath(target.path, shown.path)) ||
-        (target.recovered && shown.recovered === target.recovered));
+        (target.recovered && shown.recovered === target.recovered) ||
+        (target.version && shown.version === target.version));
     if (same) {
       if (window.isMinimized()) window.restore();
       window.focus();

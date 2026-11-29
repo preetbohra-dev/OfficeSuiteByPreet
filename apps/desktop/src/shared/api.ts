@@ -2,6 +2,7 @@ import type {
   DocumentKind,
   OpenedFile,
   RecentFile,
+  FileVersion,
   RecoveredFile,
   WindowTarget,
 } from './documents';
@@ -41,6 +42,9 @@ export interface WorkdeckApi {
   listRecovered(): Promise<RecoveredFile[]>;
   readRecovered(id: string): Promise<OpenedFile>;
   discardRecovered(id: string): Promise<RecoveredFile[]>;
+  /** Earlier versions of a file Workdeck saved over, newest first. */
+  listVersions(path: string): Promise<FileVersion[]>;
+  readVersion(id: string): Promise<OpenedFile>;
   /** Recent files whose contents contain the text, with a snippet around the match. */
   searchContents(query: string): Promise<ContentMatch[]>;
   /** A newer release on GitHub, if there is one. */
@@ -65,4 +69,6 @@ export const IPC = {
   discardRecovered: 'workdeck:discard-recovered',
   checkForUpdate: 'workdeck:check-for-update',
   searchContents: 'workdeck:search-contents',
+  listVersions: 'workdeck:list-versions',
+  readVersion: 'workdeck:read-version',
 } as const;
