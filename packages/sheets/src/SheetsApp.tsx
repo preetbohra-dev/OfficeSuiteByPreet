@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { buildRegistry, type AppCtx, type DialogRequest } from './app/commands';
 import { SheetController } from './app/controller';
 import { readDelimited, writeDelimited } from './io/csv';
-import { readWorkbook, writeWorkbook } from './io/xlsx';
+import { readOdsWorkbook, readWorkbook, writeOdsWorkbook, writeWorkbook } from './io/xlsx';
 import { keyCol, keyRow } from './model/address';
 import { SpreadsheetDocument } from './model/document';
 import type { EditorFile, EditorHost } from './types';
@@ -55,6 +55,7 @@ function load(file: EditorFile | undefined): { doc: SpreadsheetDocument; error?:
   try {
     if (ext === 'csv' || ext === 'tsv' || ext === 'txt')
       return { doc: readDelimited(file.data, file.name) };
+    if (ext === 'ods') return { doc: readOdsWorkbook(file.data) };
     return { doc: readWorkbook(file.data) };
   } catch (e) {
     return {
@@ -123,7 +124,9 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
           ? writeDelimited(doc, ctrl.sheet, ',')
           : target === 'tsv' || target === 'txt'
             ? writeDelimited(doc, ctrl.sheet, '\t')
-            : writeWorkbook(doc, doc.sheets.indexOf(ctrl.sheet));
+            : target === 'ods'
+              ? writeOdsWorkbook(doc, doc.sheets.indexOf(ctrl.sheet))
+              : writeWorkbook(doc, doc.sheets.indexOf(ctrl.sheet));
       try {
         const name = await host.save(data, target === 'xlsm' ? 'xlsx' : target, {
           saveAs: saveAs || target !== format,
@@ -379,6 +382,7 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
           <Button variant="primary" onClick={() => void save(true, 'xlsx')}>
             Excel Workbook (*.xlsx)
           </Button>
+          <Button onClick={() => void save(true, 'ods')}>OpenDocument Spreadsheet (*.ods)</Button>
           <Button onClick={() => void save(true, 'csv')}>
             CSV UTF-8 (Comma delimited) (*.csv)
           </Button>

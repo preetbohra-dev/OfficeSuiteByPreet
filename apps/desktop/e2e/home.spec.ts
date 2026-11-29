@@ -261,6 +261,47 @@ test('an array formula spills, is blocked by a typed value, and saves as a dynam
   expect(readFileSync(target).includes('xl/metadata.xml')).toBe(true);
 });
 
+test('a workbook saved as .ods opens again with its formulas', async () => {
+  const target = join(userData, 'Budget.ods');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const home = await app.firstWindow();
+  const [book] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank workbook/ }).click(),
+  ]);
+  const nameBox = book.getByLabel('Name Box');
+  const go = async (ref: string) => {
+    await nameBox.fill(ref);
+    await nameBox.press('Enter');
+  };
+  await go('A1');
+  await book.keyboard.type('40');
+  await book.keyboard.press('Enter');
+  await book.keyboard.type('=A1+2');
+  await book.keyboard.press('Enter');
+  await book.getByRole('button', { name: 'File', exact: true }).click();
+  await book.getByRole('button', { name: 'Save As', exact: true }).click();
+  await book.getByRole('button', { name: 'OpenDocument Spreadsheet (*.ods)' }).click();
+  await expect.poll(() => existsSync(target)).toBe(true);
+  expect(readFileSync(target).subarray(30, 84).toString()).toBe(
+    'mimetypeapplication/vnd.oasis.opendocument.spreadsheet',
+  );
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = (() => 0) as never;
+  });
+  await app.close();
+
+  app = await launch(target);
+  const reopened = await app.firstWindow();
+  await expect(reopened).toHaveTitle(/Budget\.ods/);
+  await reopened.getByLabel('Name Box').fill('A2');
+  await reopened.getByLabel('Name Box').press('Enter');
+  await expect(reopened.getByLabel('Formula Bar')).toHaveValue('=A1+2');
+});
+
 test('a file passed on the command line opens and joins the recent list', async () => {
   const file = join(userData, 'Quarterly Report.csv');
   writeFileSync(file, ['Region,Total', 'North,42', ''].join('\n'));

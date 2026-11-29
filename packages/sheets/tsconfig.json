@@ -8,6 +8,7 @@
   "references": [
     { "path": "../core" },
     { "path": "../formula" },
+    { "path": "../formats-odf" },
     { "path": "../formats-ooxml" },
     { "path": "../ui" }
   ]

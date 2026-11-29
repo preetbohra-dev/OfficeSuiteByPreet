@@ -9,7 +9,10 @@ import {
   type XlsxConditionalRule,
   type XlsxRow,
   type XlsxSheetInput,
+  type XlsxWorkbook,
+  type XlsxWriteInput,
 } from '@workdeck/formats-ooxml';
+import { readOds, writeOds } from '@workdeck/formats-odf';
 import {
   formatFormula,
   fromFileFormula,
@@ -180,7 +183,15 @@ function quoteValue(v: string): string {
 
 /** Opens an .xlsx file. */
 export function readWorkbook(data: Uint8Array): SpreadsheetDocument {
-  const book = readXlsx(data);
+  return workbookFromModel(readXlsx(data));
+}
+
+/** Opens an .ods (read into the same model as an .xlsx). */
+export function readOdsWorkbook(data: Uint8Array): SpreadsheetDocument {
+  return workbookFromModel(readOds(data));
+}
+
+function workbookFromModel(book: XlsxWorkbook): SpreadsheetDocument {
   const names = book.sheets.map((s) => s.name);
   const doc = new SpreadsheetDocument(names.length ? names : ['Sheet1']);
   const styleCache = new Map<number, CellStyle | undefined>();
@@ -369,6 +380,24 @@ function condFormatsOut(sheet: Sheet): XlsxConditionalFormat[] {
 
 /** Saves a workbook as .xlsx. */
 export function writeWorkbook(doc: SpreadsheetDocument, activeSheet = 0): Uint8Array {
+  return writeXlsx(workbookModel(doc, activeSheet, 'xlsx'));
+}
+
+/** Saves a workbook as .ods. */
+export function writeOdsWorkbook(doc: SpreadsheetDocument, activeSheet = 0): Uint8Array {
+  return writeOds(workbookModel(doc, activeSheet, 'ods'));
+}
+
+/**
+ * The workbook as the writer model. For .xlsx, newer functions get Excel's `_xlfn.` prefix and
+ * spilled cells carry cached values; .ods files hold neither (spills refill on opening).
+ */
+function workbookModel(
+  doc: SpreadsheetDocument,
+  activeSheet: number,
+  target: 'xlsx' | 'ods',
+): XlsxWriteInput {
+  const fileFormula = target === 'xlsx' ? toFileFormula : (f: string) => f;
   const formats: XlsxCellFormat[] = [{}];
   const ids = new Map<string, number>([['', 0]]);
   const styleIndex = (s: CellStyle | undefined): number | undefined => {
@@ -396,9 +425,9 @@ export function writeWorkbook(doc: SpreadsheetDocument, activeSheet = 0): Uint8A
       if (typeof input === 'string' && input.startsWith('=') && input.length > 1) {
         const v = doc.getValue(sheet, row, col);
         const value = isError(v) ? { error: v.code } : v;
-        const formula = toFileFormula(input.slice(1));
+        const formula = fileFormula(input.slice(1));
         const spill = doc.engine.source.getSpill?.(sheet.name, row, col);
-        if (!spill) {
+        if (!spill || target === 'ods') {
           put(row, col, { formula, value, style });
           continue;
         }
@@ -463,13 +492,13 @@ export function writeWorkbook(doc: SpreadsheetDocument, activeSheet = 0): Uint8A
     if (sheet.rows.defaultSize !== 20) out.defaultRowHeight = rowPxToPt(sheet.rows.defaultSize);
     return out;
   });
-  return writeXlsx({
+  return {
     sheets,
     formats,
     definedNames: [...doc.names.values()].map((n) => ({
       name: n.name,
-      formula: toFileFormula(n.formula),
+      formula: fileFormula(n.formula),
     })),
     activeSheet,
-  });
+  };
 }
