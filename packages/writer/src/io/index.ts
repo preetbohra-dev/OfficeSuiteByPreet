@@ -4,6 +4,7 @@ import { schema } from '../schema';
 import { withChangesAccepted } from '../track';
 import { readOdt, writeOdt } from '@workdeck/formats-odf';
 import { docToDocx, docToDocxInput, docxModelToDoc, docxToDoc, type DocxOriginal } from './docx';
+import { readRtf } from './rtf';
 import { docToMarkdown, markdownToDoc } from './markdown';
 import { docToText, textToDoc } from './text';
 
@@ -55,6 +56,7 @@ export function loadDocument(name: string, data: Uint8Array | undefined): Loaded
     return { doc: markdownToDoc(decoder.decode(data)), coreProperties: {} };
   }
   if (ext === 'odt') return docxModelToDoc(readOdt(data));
+  if (ext === 'rtf') return docxModelToDoc(readRtf(new TextDecoder('windows-1252').decode(data)));
   return docxToDoc(data);
 }
 

@@ -336,6 +336,20 @@ test('a presentation saved as .odp opens again with its slides', async () => {
   );
 });
 
+test('an RTF file opens in Writer with its formatting', async () => {
+  const file = join(userData, 'Letter.rtf');
+  writeFileSync(
+    file,
+    String.raw`{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0 Dear \b reader\b0 ,\par Thanks\par}`,
+  );
+  app = await launch(file);
+  const doc = await app.firstWindow();
+  await expect(doc).toHaveTitle(/Letter\.rtf/);
+  const page = doc.locator('[contenteditable="true"]').first();
+  await expect(page).toContainText('Dear reader,');
+  await expect(page.locator('strong', { hasText: 'reader' })).toBeVisible();
+});
+
 test('a file passed on the command line opens and joins the recent list', async () => {
   const file = join(userData, 'Quarterly Report.csv');
   writeFileSync(file, ['Region,Total', 'North,42', ''].join('\n'));
