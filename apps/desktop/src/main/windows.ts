@@ -38,6 +38,8 @@ export function openWindow(target: WindowTarget): BrowserWindow {
     minHeight: 480,
     show: false,
     title: 'Workdeck',
+    // Packaged builds take the icon from the executable; dev runs use the source PNG.
+    ...(app.isPackaged ? {} : { icon: join(import.meta.dirname, '../../build/icon.png') }),
     backgroundColor: '#f3f3f3',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),

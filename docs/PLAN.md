@@ -224,7 +224,7 @@ Releases are **not code-signed or notarized**. This keeps the project free to bu
 
 ## 9. Open items
 
-1. The GitHub repository is still **private** and named `OfficeSuiteByPreet`. Make it public (and optionally rename it to `workdeck`) when ready to open-source.
+1. The GitHub repository was made **public** on 2026-11-28 (also makes GitHub Actions free). It is still named `OfficeSuiteByPreet`; renaming it to `workdeck` is optional.
 
 ## 10. Immediate next steps
 
