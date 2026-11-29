@@ -10,12 +10,15 @@ export interface EditorHost {
   setDirty(dirty: boolean): void;
   print(): void;
   openAudienceWindow?(): Window | null;
+  /** The editor's document in its native format, for autosave. */
+  registerSnapshot?(snapshot: () => Uint8Array): void;
 }
 
 type HostApi = Pick<
   WorkdeckApi,
   'platform' | 'userName' | 'showSaveDialog' | 'writeFile' | 'setTitle' | 'setDirty'
->;
+> &
+  Partial<Pick<WorkdeckApi, 'autosave' | 'autosaveInterval'>>;
 
 function untitledName(kind: DocumentKind, format: string): string {
   return `${APPS[kind].label}1.${format}`;
@@ -36,25 +39,58 @@ export function createHost(
   kind: DocumentKind,
   initialPath: string | undefined,
   print: () => void = () => window.print(),
+  /** Name of a document recovered after a crash: unsaved until saved under a new path. */
+  recoveredName?: string,
 ): EditorHost {
   let path = initialPath;
+  let unsaved = !!recoveredName;
+  let snapshot: (() => Uint8Array) | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const autosave = () => {
+    try {
+      if (snapshot) api.autosave?.(snapshot());
+    } catch {
+      // A failed snapshot keeps the previous one; the next tick tries again.
+    }
+  };
+  /** Autosaves on a timer while there are unsaved changes. */
+  const track = (dirty: boolean) => {
+    if (dirty && !timer && api.autosave) timer = setInterval(autosave, api.autosaveInterval);
+    if (!dirty && timer) {
+      clearInterval(timer);
+      timer = undefined;
+    }
+  };
   return {
     platform: api.platform === 'mac' ? 'mac' : 'windows',
     userName: api.userName,
     async save(data, format, { saveAs }) {
       let target = path && !saveAs && extensionOf(path) === format ? path : undefined;
       if (!target) {
-        const suggested = path ? withExtension(baseName(path), format) : untitledName(kind, format);
+        const suggested = path
+          ? withExtension(baseName(path), format)
+          : recoveredName
+            ? withExtension(recoveredName, format)
+            : untitledName(kind, format);
         target = await api.showSaveDialog(kind, suggested);
         if (!target) return undefined;
       }
       await api.writeFile(target, data);
       path = target;
+      unsaved = false;
       api.setDirty(false);
+      track(false);
       return baseName(target);
     },
     setTitle: (title) => api.setTitle(title),
-    setDirty: (dirty) => api.setDirty(dirty),
+    setDirty: (dirty) => {
+      api.setDirty(dirty || unsaved);
+      track(dirty || unsaved);
+    },
+    registerSnapshot: (fn) => {
+      snapshot = fn;
+      track(unsaved);
+    },
     print,
     // The main process opens it on a second display, or refuses when there is none.
     openAudienceWindow: () => window.open('about:blank', 'workdeck-audience'),

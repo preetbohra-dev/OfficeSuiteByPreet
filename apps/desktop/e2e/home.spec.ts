@@ -1,5 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,13 +24,143 @@ test.afterEach(async () => {
 
 /** Runs the dev build, or the packaged app when WORKDECK_EXECUTABLE points at it. */
 function launch(...files: string[]) {
+  return launchWith({}, ...files);
+}
+
+function launchWith(env: Record<string, string>, ...files: string[]) {
   const executablePath = process.env.WORKDECK_EXECUTABLE;
   return electron.launch({
     ...(executablePath ? { executablePath, args: files } : { args: [appDir, ...files] }),
     cwd: appDir,
-    env: { ...process.env, WORKDECK_USER_DATA: userData },
+    env: { ...process.env, WORKDECK_USER_DATA: userData, ...env },
   });
 }
+
+/** Opens a blank document from Home and types into it. */
+async function typeNewDocument(text: string) {
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  const page = doc.locator('[contenteditable="true"]').first();
+  await expect(page).toBeVisible();
+  const box = (await page.boundingBox())!;
+  await doc.mouse.click(box.x + 120, box.y + 120);
+  await doc.keyboard.type(text);
+  await expect(page).toContainText(text);
+  return doc;
+}
+
+/** Kills the app like a crash would, and waits until it is gone. */
+async function crash() {
+  const proc = app.process();
+  const exited = new Promise((done) => proc.once('exit', done));
+  // Windows: take the GPU and renderer processes too, or they keep the single-instance lock.
+  if (process.platform === 'win32')
+    execSync(`taskkill /pid ${proc.pid} /T /F`, { stdio: 'ignore' });
+  else proc.kill('SIGKILL');
+  await exited;
+}
+
+const snapshots = () => {
+  const folder = join(userData, 'recovery');
+  return existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith('.json')) : [];
+};
+
+/** Serves one JSON body as a fake GitHub "latest release" endpoint. */
+async function releaseServer(body: object) {
+  let hits = 0;
+  const server = createServer((_req, res) => {
+    hits++;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body));
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address() as { port: number };
+  return { url: `http://127.0.0.1:${port}/latest`, hits: () => hits, close: () => server.close() };
+}
+
+test('a document typed into before a crash comes back from Home', async () => {
+  const fast = { WORKDECK_AUTOSAVE_MS: '200' };
+  app = await launchWith(fast);
+  await typeNewDocument('Unsaved thoughts');
+  await expect.poll(snapshots).toHaveLength(1);
+  await crash();
+
+  app = await launchWith(fast);
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = (() => 0) as never;
+  });
+  const home = await app.firstWindow();
+  await expect(home.getByRole('heading', { name: 'Recovered files' })).toBeVisible();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: 'Document1', exact: true }).click(),
+  ]);
+  await expect(doc.locator('[contenteditable="true"]').first()).toContainText('Unsaved thoughts');
+  await expect(doc).toHaveTitle(/Document1 \(Recovered\)/);
+
+  // Closing it on purpose (without saving) throws the copy away.
+  await doc.close({ runBeforeUnload: true });
+  await expect.poll(snapshots).toHaveLength(0);
+  await home.reload();
+  await expect(home.getByRole('heading', { name: 'Recovered files' })).toHaveCount(0);
+});
+
+test('a recovered file can be discarded, and a normal close leaves nothing to recover', async () => {
+  const fast = { WORKDECK_AUTOSAVE_MS: '200' };
+  app = await launchWith(fast);
+  await typeNewDocument('Scratch');
+  await expect.poll(snapshots).toHaveLength(1);
+  await crash();
+
+  app = await launchWith(fast);
+  const home = await app.firstWindow();
+  await home.getByRole('button', { name: 'Discard Document1' }).click();
+  await expect(home.getByRole('heading', { name: 'Recovered files' })).toHaveCount(0);
+  expect(snapshots()).toHaveLength(0);
+
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = (() => 0) as never;
+  });
+  const doc = await typeNewDocument('Gone on purpose');
+  await expect.poll(snapshots).toHaveLength(1);
+  await doc.close({ runBeforeUnload: true });
+  await expect.poll(snapshots).toHaveLength(0);
+});
+
+test('Home says when a newer release is out, and only links to GitHub', async () => {
+  const release = await releaseServer({
+    tag_name: 'v99.0.0',
+    html_url: 'https://evil.example/download',
+  });
+  try {
+    app = await launchWith({ WORKDECK_UPDATE_URL: release.url });
+    const home = await app.firstWindow();
+    const notice = home.getByRole('status').filter({ hasText: 'Workdeck 99.0.0 is available.' });
+    await expect(notice).toBeVisible();
+    await expect(notice.getByRole('link', { name: 'Get the new version' })).toHaveAttribute(
+      'href',
+      'https://github.com/preetbohra-dev/OfficeSuiteByPreet/releases',
+    );
+  } finally {
+    release.close();
+  }
+});
+
+test('Home stays quiet when the latest release is not newer', async () => {
+  const release = await releaseServer({ tag_name: 'v0.0.1' });
+  try {
+    app = await launchWith({ WORKDECK_UPDATE_URL: release.url });
+    const home = await app.firstWindow();
+    await expect.poll(release.hits).toBe(1);
+    await expect(home.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(home.getByText(/is available/)).toHaveCount(0);
+  } finally {
+    release.close();
+  }
+});
 
 test('the Home screen offers a new file in each app', async () => {
   app = await launch();

@@ -383,3 +383,35 @@ h2 {
   flex: 1;
   min-height: 0;
 }
+
+.home__notice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--wd-accent-subtle, #e8ecfb);
+}
+
+.home__recovered {
+  margin-bottom: 24px;
+}
+
+.home__recovered ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.home__recovered li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.home__recovered-date {
+  color: var(--wd-text-subtle, #666);
+  font-size: 12px;
+}

@@ -18,6 +18,14 @@ import {
   writeApproved,
 } from './files';
 import { buildMenu } from './menu';
+import {
+  discardRecovered,
+  isRecoverable,
+  listRecovered,
+  readRecovered,
+  snapshot,
+} from './recovery';
+import { checkForUpdate } from './updates';
 import { openWindow, setDirty } from './windows';
 
 // Lets tests run against an empty, throwaway profile.
@@ -61,10 +69,23 @@ async function showOpenDialog(parent: BrowserWindow | null, kind?: DocumentKind)
 }
 
 function registerIpc(): void {
-  ipcMain.handle(IPC.openWindow, (_e, target: WindowTarget) => {
+  ipcMain.handle(IPC.openWindow, async (_e, target: WindowTarget) => {
     if (target.path && !isApproved(target.path)) throw new Error('Unknown file.');
+    if (target.recovered && !(await isRecoverable(target.recovered)))
+      throw new Error('Unknown recovered file.');
     openWindow(target);
   });
+  ipcMain.on(IPC.autosave, (e, data: Uint8Array) => {
+    const window = BrowserWindow.fromWebContents(e.sender);
+    if (window) void snapshot(window.id, data);
+  });
+  ipcMain.handle(IPC.listRecovered, () => listRecovered());
+  ipcMain.handle(IPC.readRecovered, (_e, id: string) => readRecovered(id));
+  ipcMain.handle(IPC.discardRecovered, async (_e, id: string) => {
+    await discardRecovered(id);
+    return listRecovered();
+  });
+  ipcMain.handle(IPC.checkForUpdate, () => checkForUpdate());
   ipcMain.handle(IPC.showOpenDialog, (e, kind?: DocumentKind) =>
     showOpenDialog(BrowserWindow.fromWebContents(e.sender), kind),
   );

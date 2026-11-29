@@ -100,11 +100,23 @@ export interface OpenedFile {
 export interface WindowTarget {
   view: 'home' | DocumentKind;
   path?: string;
+  /** Id of an autosaved copy left by a crash, opened instead of a file. */
+  recovered?: string;
+}
+
+/** An autosaved copy of a document whose window did not close normally. */
+export interface RecoveredFile {
+  id: string;
+  kind: DocumentKind;
+  /** The document's name when it was autosaved. */
+  name: string;
+  savedAt: number;
 }
 
 export function targetToQuery(target: WindowTarget): Record<string, string> {
   const query: Record<string, string> = { view: target.view };
   if (target.path) query.path = target.path;
+  if (target.recovered) query.recovered = target.recovered;
   return query;
 }
 
@@ -112,7 +124,9 @@ export function targetFromSearch(search: string): WindowTarget {
   const params = new URLSearchParams(search);
   const view = params.get('view');
   const path = params.get('path') ?? undefined;
+  const recovered = params.get('recovered') ?? undefined;
   if (view === 'writer' || view === 'sheets' || view === 'slides') {
+    if (recovered) return { view, recovered };
     return path ? { view, path } : { view };
   }
   return { view: 'home' };

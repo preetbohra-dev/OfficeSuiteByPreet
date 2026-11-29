@@ -17,4 +17,6 @@ export interface EditorHost {
   print(): void;
   /** A window on a second display for the slide show audience, or null when there is none. */
   openAudienceWindow?(): Window | null;
+  /** Gives the host the document in its native format, for autosave and crash recovery. */
+  registerSnapshot?(snapshot: () => Uint8Array): void;
 }

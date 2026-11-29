@@ -201,6 +201,15 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
     [view, format, coreProperties, markDirty, initial],
   );
 
+  useEffect(() => {
+    if (!view) return;
+    hostRef.current.registerSnapshot?.(() => {
+      const props: CoreProperties = { ...coreProperties };
+      delete props.modified;
+      return serializeDocument(view.state.doc, 'docx', props, initial.original);
+    });
+  }, [view, coreProperties, initial]);
+
   const docAttrs = editorState?.doc.attrs ?? schema.topNodeType.create().attrs;
   const page = docAttrs as PageAttrs;
   const contentWidth = page.pageWidth - page.marginLeft - page.marginRight;

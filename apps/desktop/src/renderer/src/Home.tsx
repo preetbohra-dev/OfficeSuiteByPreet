@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { APPS, DOCUMENT_KINDS, dirName, type RecentFile } from '../../shared/documents';
+import {
+  APPS,
+  DOCUMENT_KINDS,
+  dirName,
+  type RecentFile,
+  type RecoveredFile,
+} from '../../shared/documents';
+import type { UpdateInfo } from '../../shared/updates';
 import logoUrl from '../../../build/icon.svg';
 import { AppIcon } from './AppIcon';
 
@@ -29,10 +36,19 @@ export function Home() {
   const [tab, setTab] = useState<Tab>('recent');
   const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<RecentFile[]>([]);
+  const [recovered, setRecovered] = useState<RecoveredFile[]>([]);
+  const [update, setUpdate] = useState<UpdateInfo>();
+
+  useEffect(() => {
+    void api.checkForUpdate().then(setUpdate);
+  }, [api]);
 
   useEffect(() => {
     api.setTitle('Workdeck');
-    const refresh = () => void api.listRecent().then(setRecent);
+    const refresh = () => {
+      void api.listRecent().then(setRecent);
+      void api.listRecovered().then(setRecovered);
+    };
     refresh();
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
@@ -88,6 +104,44 @@ export function Home() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </header>
+
+        {update && (
+          <div className="home__notice" role="status">
+            Workdeck {update.version} is available.
+            <a href={update.url} target="_blank" rel="noreferrer">
+              Get the new version
+            </a>
+          </div>
+        )}
+
+        {recovered.length > 0 && (
+          <section className="home__recovered" aria-labelledby="recovered-heading">
+            <h2 id="recovered-heading">Recovered files</h2>
+            <p>Workdeck closed before these changes were saved. Open one to keep it.</p>
+            <ul>
+              {recovered.map((r) => (
+                <li key={r.id}>
+                  <AppIcon kind={r.kind} size={22} />
+                  <button
+                    className="link-button"
+                    onClick={() => void api.openWindow({ view: r.kind, recovered: r.id })}
+                  >
+                    {r.name}
+                  </button>
+                  <span className="home__recovered-date">{formatOpened(r.savedAt, now)}</span>
+                  <button
+                    className="icon-button"
+                    title="Discard"
+                    aria-label={`Discard ${r.name}`}
+                    onClick={() => void api.discardRecovered(r.id).then(setRecovered)}
+                  >
+                    ✕
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section aria-labelledby="new-heading">
           <h2 id="new-heading">New</h2>
