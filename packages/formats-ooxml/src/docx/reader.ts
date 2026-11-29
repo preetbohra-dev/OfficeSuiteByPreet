@@ -30,6 +30,7 @@ import type {
   RunContent,
   RunProperties,
 } from './model';
+import { readComments } from './comments';
 import { readHeaderFooter, type DocxHeaderFooter } from './header-footer';
 import { DEFAULT_TEXT_WIDTH_TWIPS, HIGHLIGHT_COLORS } from './shared';
 
@@ -57,6 +58,10 @@ interface ReadContext {
   numbering: NumberingMap;
   /** How many tables deep the reader is. */
   tableDepth?: number;
+  /** Comments whose range has started and not yet ended. */
+  openComments: Set<number>;
+  /** Comments seen in the body block being read (see `DocxParagraph.commentIds`). */
+  touchedComments: Set<number>;
 }
 
 /** Word nests tables at most 63 deep; deeper files are malformed and would overflow the stack. */
@@ -305,6 +310,19 @@ function hyperlinkTarget(link: XmlElement, ctx: ReadContext): string | undefined
   return anchor !== undefined ? `#${anchor}` : undefined;
 }
 
+/** Tracks a comment range marker; true if `c` was one. */
+function commentMarker(c: XmlElement, ctx: ReadContext): boolean {
+  const local = localName(c.name);
+  if (local !== 'commentRangeStart' && local !== 'commentRangeEnd') return false;
+  const id = Number(getAttributeNS(c, W, 'id'));
+  if (Number.isInteger(id)) {
+    ctx.touchedComments.add(id);
+    if (local === 'commentRangeStart') ctx.openComments.add(id);
+    else ctx.openComments.delete(id);
+  }
+  return true;
+}
+
 function collectRuns(
   parent: XmlElement,
   out: DocxRun[],
@@ -317,8 +335,13 @@ function collectRuns(
     if (local === 'r') {
       const run = readRun(c, ctx);
       if (link !== undefined) run.link = link;
+      if (ctx.openComments.size) run.comments = [...ctx.openComments];
+      const reference = findChild(c, W, 'commentReference');
+      const id = reference && Number(getAttributeNS(reference, W, 'id'));
+      if (Number.isInteger(id)) ctx.touchedComments.add(id!);
       out.push(run);
-    } else if (local === 'hyperlink') collectRuns(c, out, ctx, hyperlinkTarget(c, ctx) ?? link);
+    } else if (commentMarker(c, ctx)) continue;
+    else if (local === 'hyperlink') collectRuns(c, out, ctx, hyperlinkTarget(c, ctx) ?? link);
     else if (RUN_CONTAINERS.has(local)) collectRuns(c, out, ctx, link);
     else if (local === 'sdt') {
       const content = findChild(c, W, 'sdtContent');
@@ -466,6 +489,8 @@ function readBlocks(parent: XmlElement, ctx: ReadContext, isBody = false): DocxB
   parent.children.forEach((c, index) => {
     if (!inNamespace(c, W)) return;
     const local = localName(c.name);
+    if (isBody) ctx.touchedComments = new Set(ctx.openComments);
+    const start = blocks.length;
     if (local === 'p' || local === 'tbl') {
       const block = local === 'p' ? readParagraph(c, ctx) : readTable(c, ctx);
       if (isBody) block.source = index;
@@ -476,6 +501,9 @@ function readBlocks(parent: XmlElement, ctx: ReadContext, isBody = false): DocxB
       // A content control is kept or rewritten as a whole, so its blocks share its index.
       if (isBody) for (const block of inner) block.source = index;
       blocks.push(...inner);
+    } else commentMarker(c, ctx);
+    if (isBody && ctx.touchedComments.size) {
+      for (const block of blocks.slice(start)) block.commentIds = [...ctx.touchedComments];
     }
   });
   return blocks;
@@ -514,12 +542,18 @@ export function readDocx(input: Uint8Array | OpcPackage): DocxDocument {
     mainPart: info.mainPart,
     styles: readStyles(pkg, info.mainPart),
     numbering: readNumbering(pkg, info.mainPart),
+    openComments: new Set(),
+    touchedComments: new Set(),
   };
   const body = findChild(pkg.readXml(info.mainPart).root, W, 'body');
   const doc: DocxDocument = {
     blocks: body ? readBlocks(body, ctx, true) : [],
     coreProperties: readCoreProperties(pkg),
   };
+  const commentsPart = pkg.findRelatedPart(info.mainPart, REL.comments);
+  if (commentsPart && pkg.hasPart(commentsPart)) {
+    doc.comments = readComments(pkg.readXml(commentsPart).root);
+  }
   const sectPr = body && findChild(body, W, 'sectPr');
   const section = sectPr && readSection(sectPr);
   if (section) doc.section = section;

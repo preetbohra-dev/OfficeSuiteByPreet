@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditorHost } from './host';
 import { docToDocx } from './io/docx';
-import { doc, p, pa } from './test-utils';
+import { doc, docWith, m, p, pa } from './test-utils';
 import { WriterApp } from './WriterApp';
 
 afterEach(cleanup);
@@ -106,5 +106,53 @@ describe('WriterApp', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tell me what you want to do' }));
     const palette = screen.getByRole('dialog', { name: 'Command palette' });
     expect(palette.textContent).toContain('Ctrl+S');
+  }, 20_000);
+
+  it('shows, adds, edits, deletes and saves comments', async () => {
+    const { host, saves } = fakeHost('Notes.docx');
+    host.userName = 'Grace';
+    const data = docToDocx(
+      docWith(
+        { comments: [{ id: 0, author: 'Ada', text: 'Old note' }] },
+        p(m(['comment', { id: 0 }], 'First'), ' paragraph'),
+        p('Second paragraph'),
+      ),
+    );
+    render(<WriterApp file={{ name: 'Notes.docx', data }} host={host} />);
+    const pane = () => screen.queryByRole('complementary', { name: 'Comments' });
+    expect(screen.getByRole('textbox', { name: 'Comment by Ada' })).toHaveProperty(
+      'value',
+      'Old note',
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Select All' }));
+    });
+    await act(async () => {
+      fireEvent.keyDown(editor(), { key: 'm', ctrlKey: true, altKey: true });
+    });
+    const box = screen.getByRole('textbox', { name: 'Comment by Grace' });
+    expect(document.activeElement).toBe(box);
+    await act(async () => {
+      fireEvent.change(box, { target: { value: 'New note' } });
+    });
+    expect(editor().querySelectorAll('.wd-comment').length).toBeGreaterThan(0);
+
+    // The first comment's delete button.
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Delete comment' })[0]!);
+    });
+    expect(screen.queryByRole('textbox', { name: 'Comment by Ada' })).toBeNull();
+
+    await act(async () => {
+      fireEvent.keyDown(editor(), { key: 's', ctrlKey: true });
+    });
+    const saved = readDocx(saves.at(-1)!.data);
+    expect(saved.comments).toMatchObject([{ author: 'Grace', text: 'New note' }]);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Close comments' }));
+    });
+    expect(pane()).toBeNull();
   }, 20_000);
 });

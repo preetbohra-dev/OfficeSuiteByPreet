@@ -4,9 +4,13 @@ import { IPC, type WorkdeckApi } from '../shared/api';
 const platform =
   process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux';
 
+const argument = (name: string) =>
+  process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? '';
+
 const api: WorkdeckApi = {
   platform,
-  version: process.argv.find((arg) => arg.startsWith('--workdeck-version='))?.split('=')[1] ?? '',
+  version: argument('workdeck-version'),
+  userName: argument('workdeck-user'),
   openWindow: (target) => ipcRenderer.invoke(IPC.openWindow, target),
   showOpenDialog: (kind) => ipcRenderer.invoke(IPC.showOpenDialog, kind),
   readFile: (path) => ipcRenderer.invoke(IPC.readFile, path),

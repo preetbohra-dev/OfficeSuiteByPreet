@@ -7,6 +7,8 @@ export interface EditorFile {
 /** What the desktop shell provides to every Workdeck app. */
 export interface EditorHost {
   platform: 'mac' | 'windows';
+  /** The signed-in user's name, used as the author of new comments. */
+  userName?: string;
   /**
    * Save the bytes. format is the file extension to save as (e.g. 'docx'). saveAs forces a
    * Save As dialog. Resolves to the saved file name, or undefined if cancelled.

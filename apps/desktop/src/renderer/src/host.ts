@@ -4,6 +4,7 @@ import { APPS, baseName, extensionOf, type DocumentKind } from '../../shared/doc
 /** What the desktop app gives each editor (Writer, Sheets, Slides). */
 export interface EditorHost {
   platform: 'mac' | 'windows';
+  userName?: string;
   save(data: Uint8Array, format: string, opts: { saveAs: boolean }): Promise<string | undefined>;
   setTitle(title: string): void;
   setDirty(dirty: boolean): void;
@@ -12,7 +13,7 @@ export interface EditorHost {
 
 type HostApi = Pick<
   WorkdeckApi,
-  'platform' | 'showSaveDialog' | 'writeFile' | 'setTitle' | 'setDirty'
+  'platform' | 'userName' | 'showSaveDialog' | 'writeFile' | 'setTitle' | 'setDirty'
 >;
 
 function untitledName(kind: DocumentKind, format: string): string {
@@ -38,6 +39,7 @@ export function createHost(
   let path = initialPath;
   return {
     platform: api.platform === 'mac' ? 'mac' : 'windows',
+    userName: api.userName,
     async save(data, format, { saveAs }) {
       let target = path && !saveAs && extensionOf(path) === format ? path : undefined;
       if (!target) {

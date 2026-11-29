@@ -32,6 +32,16 @@ export interface HeaderFooter {
   complex?: boolean;
 }
 
+/** A review comment; the `comment` marks with its id anchor it in the text. */
+export interface Comment {
+  id: number;
+  author: string;
+  initials?: string;
+  /** ISO 8601 date-time. */
+  date?: string;
+  text: string;
+}
+
 /** Header/footer text for one page, with page-number fields filled in. */
 export function fillPageFields(text: string, page: number, pages: number): string {
   return text.replaceAll('{PAGE}', String(page)).replaceAll('{NUMPAGES}', String(pages));
@@ -234,6 +244,8 @@ const nodes: Record<string, NodeSpec> = {
       ...Object.fromEntries(Object.entries(DEFAULT_PAGE).map(([k, v]) => [k, { default: v }])),
       header: { default: null },
       footer: { default: null },
+      /** Comment[], in no particular order. Replaced, never mutated. */
+      comments: { default: [] },
     },
   },
   paragraph,
@@ -345,6 +357,16 @@ const nodes: Record<string, NodeSpec> = {
 };
 
 const marks: Record<string, MarkSpec> = {
+  /**
+   * Text a comment is about. Overlapping comments are separate marks. Not parsed from HTML, so
+   * pasted text never points at a comment this document doesn't have.
+   */
+  comment: {
+    attrs: { id: {} },
+    excludes: '',
+    inclusive: false,
+    toDOM: (mark) => ['span', { class: 'wd-comment', 'data-comment': String(mark.attrs.id) }, 0],
+  },
   /** A table of contents entry's page number, right-aligned after a dotted leader. */
   toc_page: {
     inclusive: false,
