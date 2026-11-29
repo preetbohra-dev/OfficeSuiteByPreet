@@ -31,6 +31,7 @@ import type {
   RunProperties,
 } from './model';
 import { readComments } from './comments';
+import { readFootnotes } from './footnotes';
 import { readHeaderFooter, type DocxHeaderFooter } from './header-footer';
 import { DEFAULT_TEXT_WIDTH_TWIPS, HIGHLIGHT_COLORS } from './shared';
 
@@ -278,6 +279,11 @@ function readRun(r: XmlElement, ctx: ReadContext): DocxRun {
       case 'softHyphen':
         pushText('­');
         break;
+      case 'footnoteReference': {
+        const id = Number(getAttributeNS(c, W, 'id'));
+        if (Number.isInteger(id)) content.push({ type: 'footnote', id });
+        break;
+      }
       case 'drawing': {
         const image = readDrawing(c, ctx);
         if (image) content.push({ type: 'image', image });
@@ -553,6 +559,10 @@ export function readDocx(input: Uint8Array | OpcPackage): DocxDocument {
   const commentsPart = pkg.findRelatedPart(info.mainPart, REL.comments);
   if (commentsPart && pkg.hasPart(commentsPart)) {
     doc.comments = readComments(pkg.readXml(commentsPart).root);
+  }
+  const footnotesPart = pkg.findRelatedPart(info.mainPart, REL.footnotes);
+  if (footnotesPart && pkg.hasPart(footnotesPart)) {
+    doc.footnotes = readFootnotes(pkg.readXml(footnotesPart).root);
   }
   const sectPr = body && findChild(body, W, 'sectPr');
   const section = sectPr && readSection(sectPr);

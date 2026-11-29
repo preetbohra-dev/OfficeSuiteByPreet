@@ -587,6 +587,21 @@ export function writerRibbon(
               },
             ],
           },
+          {
+            id: 'footnotes',
+            label: 'Footnotes',
+            controls: [
+              {
+                type: 'button',
+                id: 'footnote-insert',
+                command: 'references.footnote',
+                label: 'Insert Footnote',
+                icon: 'pageNumber',
+                size: 'large',
+                keytip: 'F',
+              },
+            ],
+          },
         ],
       },
       {

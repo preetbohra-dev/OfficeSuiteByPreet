@@ -521,3 +521,61 @@
     border-bottom: none;
   }
 }
+
+/* ---------- Footnotes ---------- */
+
+.wd-writer-text {
+  counter-reset: wd-footnote;
+}
+.wd-footnote-ref {
+  counter-increment: wd-footnote;
+}
+.wd-footnote-ref::after {
+  content: counter(wd-footnote);
+}
+.wd-footnote-ref.ProseMirror-selectednode {
+  outline: 2px solid var(--wd-accent);
+}
+
+.wd-writer-notes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wd-footnotes {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  /* FOOTNOTE_SEPARATOR in the layout engine: 12pt with the rule at its middle. */
+  padding-top: 16px;
+  background: linear-gradient(currentColor, currentColor) 0 8px / 144px 1px no-repeat;
+  color: #1f1f1f;
+}
+.wd-footnote {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: Calibri, sans-serif;
+  font-size: 10pt;
+}
+.wd-footnote sup {
+  /* A flex item ignores vertical-align, so raise the number by aligning it to the top. */
+  align-self: flex-start;
+  font-size: 65%;
+}
+.wd-footnote textarea {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font: inherit;
+  line-height: 1.2;
+  color: inherit;
+  field-sizing: content;
+}
+.wd-footnote textarea:focus {
+  background: rgb(79 70 229 / 6%);
+}

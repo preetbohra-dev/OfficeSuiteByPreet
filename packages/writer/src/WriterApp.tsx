@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'rea
 import { insertImage, insertTable, markAttr, setLink } from './commands';
 import { CommentsPane } from './components/CommentsPane';
 import { FindPanel } from './components/FindPanel';
+import { FootnotesLayer } from './components/FootnotesLayer';
 import { HeaderFooterDialog } from './components/HeaderFooterDialog';
 import { createEditorState } from './editor';
 import type { EditorFile, EditorHost } from './host';
@@ -86,6 +87,8 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
   const [showComments, setShowComments] = useState(true);
+  const [footnoteFocus, setFootnoteFocus] = useState<number | null>(null);
+  const clearFootnoteFocus = useCallback(() => setFootnoteFocus(null), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [backstage, setBackstage] = useState<string | null>(null);
   const [find, setFind] = useState<'find' | 'replace' | null>(null);
@@ -225,6 +228,7 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       userName: host.userName ?? '',
       showComments,
       setShowComments,
+      editFootnote: setFootnoteFocus,
     }),
     // editorState is a dependency so command-bound controls re-read their state.
     [view, save, spellcheck, zoom, editorState, host.userName, showComments],
@@ -435,6 +439,18 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
                     ['--wd-page-margin-top' as string]: `${page.marginTop * PX_PER_PT}px`,
                     ['--wd-page-margin-bottom' as string]: `${page.marginBottom * PX_PER_PT}px`,
                   }}
+                />
+                <FootnotesLayer
+                  view={view}
+                  revision={revision}
+                  pageOf={ctx.pageOf}
+                  pitch={pageHeightPx + PAGE_GAP_PX}
+                  pageHeight={pageHeightPx}
+                  marginLeft={page.marginLeft * PX_PER_PT}
+                  marginRight={page.marginRight * PX_PER_PT}
+                  marginBottom={page.marginBottom * PX_PER_PT}
+                  focus={footnoteFocus}
+                  onFocused={clearFootnoteFocus}
                 />
               </div>
             </div>

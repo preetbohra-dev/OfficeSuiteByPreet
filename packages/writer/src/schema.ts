@@ -312,6 +312,24 @@ const nodes: Record<string, NodeSpec> = {
     ],
   },
   text: { group: 'inline' },
+  /**
+   * A footnote reference; the note's text travels with it. Numbers come from document order (a
+   * CSS counter on screen). `id` is the docx footnote id, null for new or pasted notes.
+   */
+  footnote: {
+    inline: true,
+    group: 'inline',
+    atom: true,
+    selectable: true,
+    attrs: { id: { default: null }, text: { default: '' } },
+    parseDOM: [
+      {
+        tag: 'sup.wd-footnote-ref',
+        getAttrs: (dom) => ({ text: (dom as HTMLElement).dataset.text ?? '' }),
+      },
+    ],
+    toDOM: (node) => ['sup', { class: 'wd-footnote-ref', 'data-text': node.attrs.text }],
+  },
   image: {
     inline: true,
     group: 'inline',

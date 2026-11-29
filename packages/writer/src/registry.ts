@@ -37,6 +37,7 @@ import {
   updateTableOfContents,
 } from './commands';
 import { addComment, deleteAllComments, deleteComment, gotoComment } from './comments';
+import { insertFootnote } from './footnotes';
 import { schema, type Alignment } from './schema';
 import { PARAGRAPH_STYLES } from './styles';
 
@@ -70,6 +71,8 @@ export interface WriterCtx {
   userName: string;
   showComments: boolean;
   setShowComments(on: boolean): void;
+  /** Puts the cursor in the text of the footnote referenced at `pos`. */
+  editFootnote(pos: number): void;
 }
 
 /** Runs a ProseMirror command against the editor and gives focus back to the text. */
@@ -242,6 +245,16 @@ export function buildRegistry(): CommandRegistry<WriterCtx> {
       keywords: ['toc', 'refresh contents'],
       run: (ctx) => run(ctx, updateTableOfContents(ctx.pageOf)),
       isEnabled: (ctx) => can(ctx, updateTableOfContents(ctx.pageOf)),
+    },
+    {
+      id: 'references.footnote',
+      label: 'Insert Footnote',
+      shortcut: 'Mod+Alt+F',
+      keywords: ['footnote', 'note', 'citation', 'reference'],
+      run: (ctx) => {
+        if (run(ctx, insertFootnote)) ctx.editFootnote(ctx.editor!.state.selection.from - 1);
+      },
+      isEnabled: (ctx) => can(ctx, insertFootnote),
     },
     {
       id: 'insert.header',

@@ -37,6 +37,7 @@ function ctxFor(state: EditorState): WriterCtx & { editor: EditorLike } {
     userName: 'Ada',
     showComments: true,
     setShowComments: noop,
+    editFootnote: noop,
   };
 }
 

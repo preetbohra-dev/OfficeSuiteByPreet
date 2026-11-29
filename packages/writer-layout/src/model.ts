@@ -125,6 +125,14 @@ export interface Paragraph {
   style?: Partial<ParagraphStyle>;
   /** Paragraph-level font (also the paragraph mark's font for empty paragraphs). */
   font?: Partial<FontSpec>;
+  /** Footnotes referenced from this paragraph, kept on the page of their reference. */
+  footnotes?: Footnote[];
+}
+
+/** A footnote: its reference's offset in the paragraph, and its text. */
+export interface Footnote {
+  offset: number;
+  content: Paragraph[];
 }
 
 export type Inline = TextRun | ImageInline | FieldInline;

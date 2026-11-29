@@ -308,3 +308,43 @@ test('Review > New Comment comments on the selection under the OS user name', as
   await expect(doc.locator('.wd-comment')).toHaveCount(0);
   await expect(comment).toHaveCount(0);
 });
+
+test('References > Insert Footnote numbers the note and puts its text at the page bottom', async () => {
+  const target = join(userData, 'Footnoted.docx');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  const text = doc.locator('[contenteditable="true"]').first();
+  const box = (await text.boundingBox())!;
+  await doc.mouse.click(box.x + 120, box.y + 120);
+  await doc.keyboard.type('Revenue doubled');
+  await doc.getByRole('tab', { name: 'References', exact: true }).click();
+  await doc.getByRole('button', { name: /^Insert Footnote/ }).click();
+  const note = doc.getByRole('textbox', { name: 'Footnote 1' });
+  await expect(note).toBeFocused();
+  await doc.keyboard.type('Annual report, page 4.');
+  await expect(doc.locator('.wd-footnote-ref')).toHaveCount(1);
+
+  // The note sits in the bottom margin area of page one, below the text.
+  const page = (await doc.locator('.wd-writer-page').first().boundingBox())!;
+  const noteBox = (await note.boundingBox())!;
+  expect(noteBox.y).toBeGreaterThan(page.y + page.height / 2);
+  expect(noteBox.y + noteBox.height).toBeLessThan(page.y + page.height);
+  await doc.screenshot({ path: 'test-results/writer-footnote.png' });
+
+  // Typing continues in the text after Escape.
+  await doc.keyboard.press('Escape');
+  await doc.keyboard.press('End');
+  await doc.keyboard.type(' this year.');
+  await expect(text).toContainText('Revenue doubled this year.');
+
+  await doc.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => existsSync(target)).toBe(true);
+  expect(readFileSync(target).includes(Buffer.from('word/footnotes.xml'))).toBe(true);
+});
