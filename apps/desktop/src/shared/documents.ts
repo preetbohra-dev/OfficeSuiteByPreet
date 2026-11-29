@@ -111,6 +111,16 @@ export interface WindowTarget {
   path?: string;
   /** Id of an autosaved copy left by a crash, opened instead of a file. */
   recovered?: string;
+  /** Id of an earlier version of a file, opened as an unsaved copy. */
+  version?: string;
+}
+
+/** An earlier version of a file, kept when a save replaced it. */
+export interface FileVersion {
+  id: string;
+  /** When it was replaced. */
+  savedAt: number;
+  size: number;
 }
 
 /** An autosaved copy of a document whose window did not close normally. */
@@ -126,6 +136,7 @@ export function targetToQuery(target: WindowTarget): Record<string, string> {
   const query: Record<string, string> = { view: target.view };
   if (target.path) query.path = target.path;
   if (target.recovered) query.recovered = target.recovered;
+  if (target.version) query.version = target.version;
   return query;
 }
 
@@ -134,8 +145,10 @@ export function targetFromSearch(search: string): WindowTarget {
   const view = params.get('view');
   const path = params.get('path') ?? undefined;
   const recovered = params.get('recovered') ?? undefined;
+  const version = params.get('version') ?? undefined;
   if (view === 'writer' || view === 'sheets' || view === 'slides' || view === 'pdf') {
     if (recovered) return { view, recovered };
+    if (version) return { view, version };
     return path ? { view, path } : { view };
   }
   return { view: 'home' };

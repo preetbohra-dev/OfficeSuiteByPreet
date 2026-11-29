@@ -326,7 +326,8 @@ h2 {
 
 .files tbody tr:hover .icon-button,
 .files tbody tr:focus-within .icon-button,
-.files .icon-button[aria-pressed='true'] {
+.files .icon-button[aria-pressed='true'],
+.files .icon-button[aria-expanded='true'] {
   visibility: visible;
 }
 
@@ -444,4 +445,20 @@ h2 {
 .home__snippet mark {
   background: color-mix(in srgb, var(--focus) 25%, transparent);
   color: var(--text);
+}
+
+.files__history ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 8px 32px;
+}
+
+.files__history li {
+  display: flex;
+  gap: 16px;
+  padding: 2px 0;
+}
+
+.files__size {
+  color: var(--text-muted);
 }

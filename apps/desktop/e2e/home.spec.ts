@@ -63,6 +63,21 @@ async function crash() {
   await exited;
 }
 
+/** Opens Home from the menu and returns its window (found by its URL, not by event order). */
+async function openHome() {
+  await app.evaluate(({ Menu }) => {
+    Menu.getApplicationMenu()?.getMenuItemById('home')?.click();
+  });
+  let home: Awaited<ReturnType<typeof app.firstWindow>> | undefined;
+  await expect
+    .poll(() => {
+      home = app.windows().find((w) => w.url().includes('view=home'));
+      return !!home;
+    })
+    .toBe(true);
+  return home!;
+}
+
 const snapshots = () => {
   const folder = join(userData, 'recovery');
   return existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith('.json')) : [];
@@ -375,6 +390,47 @@ test('Home search finds words inside recent files', async () => {
   await expect(found.getByRole('button', { name: 'Sales.csv' })).toBeVisible();
   await search.fill('nowhere-to-be-found');
   await expect(home.getByRole('region', { name: 'Found inside files' })).toHaveCount(0);
+});
+
+test('saving over a file keeps its earlier versions, which open as copies', async () => {
+  const file = join(userData, 'Plan.txt');
+  writeFileSync(file, 'First draft');
+  app = await launch(file);
+  const doc = await app.firstWindow();
+  const page = doc.locator('[contenteditable="true"]').first();
+  await expect(page).toContainText('First draft');
+  const box = (await page.boundingBox())!;
+  await doc.mouse.click(box.x + box.width - 20, box.y + 20);
+  await doc.keyboard.press('End');
+  await doc.keyboard.type(' plus more');
+  await doc.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => readFileSync(file, 'utf8')).toContain('plus more');
+  await doc.keyboard.type(' and again');
+  await doc.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => readFileSync(file, 'utf8')).toContain('and again');
+
+  const home = await openHome();
+  await home.getByRole('row', { name: /Plan\.txt/ }).hover();
+  await home.getByRole('button', { name: 'Version history' }).first().click();
+  const versions = home.getByRole('list', { name: 'Versions of Plan.txt' });
+  await expect(versions.getByRole('listitem')).toHaveCount(2);
+  const [copy] = await Promise.all([
+    app.waitForEvent('window'),
+    versions.getByRole('button', { name: 'Open a copy' }).last().click(),
+  ]);
+  await expect(copy).toHaveTitle(/Plan \(version .*\)\.txt/);
+  await expect(copy.locator('[contenteditable="true"]').first()).toHaveText('First draft');
+});
+
+test('a file never saved over has no earlier versions', async () => {
+  const file = join(userData, 'Fresh.csv');
+  writeFileSync(file, 'a,b\n');
+  app = await launch(file);
+  await app.firstWindow();
+  const home = await openHome();
+  await home.getByRole('row', { name: /Fresh\.csv/ }).hover();
+  await home.getByRole('button', { name: 'Version history' }).click();
+  await expect(home.getByText(/No earlier versions yet/)).toBeVisible();
 });
 
 test('a file passed on the command line opens and joins the recent list', async () => {
