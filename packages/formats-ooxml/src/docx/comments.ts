@@ -14,7 +14,8 @@ export interface DocxComment {
   text: string;
 }
 
-function paragraphText(p: XmlElement): string {
+/** Plain text of a `w:p`: text, tabs and breaks. */
+export function xmlParagraphText(p: XmlElement): string {
   let out = '';
   const walk = (node: XmlElement) => {
     for (const c of node.children) {
@@ -42,7 +43,7 @@ export function readComments(root: XmlElement): DocxComment[] {
       author: getAttributeNS(c, W, 'author') ?? '',
       text: c.children
         .filter((p): p is XmlElement => isElement(p, W, 'p'))
-        .map(paragraphText)
+        .map(xmlParagraphText)
         .join('\n'),
     };
     const initials = getAttributeNS(c, W, 'initials');

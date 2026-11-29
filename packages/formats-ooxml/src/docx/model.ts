@@ -1,4 +1,5 @@
 import type { DocxComment } from './comments';
+import type { DocxFootnote } from './footnotes';
 import type { DocxHeaderFooter } from './header-footer';
 import type { CoreProperties } from '../core-properties';
 
@@ -36,7 +37,9 @@ export type RunContent =
   | { type: 'text'; text: string }
   | { type: 'tab' }
   | { type: 'break'; kind: 'line' | 'page' | 'column' }
-  | { type: 'image'; image: DocxImage };
+  | { type: 'image'; image: DocxImage }
+  /** A footnote reference (`w:footnoteReference`); the note is in `DocxDocument.footnotes`. */
+  | { type: 'footnote'; id: number };
 
 export interface DocxRun {
   properties: RunProperties;
@@ -165,6 +168,7 @@ export interface DocxDocument {
   header?: DocxHeaderFooter;
   footer?: DocxHeaderFooter;
   comments?: DocxComment[];
+  footnotes?: DocxFootnote[];
 }
 
 /** Builds a run from plain text; `\t` becomes a tab, `\n` a line break and `\f` a page break. */
@@ -194,6 +198,7 @@ export function runText(run: DocxRun): string {
     if (c.type === 'text') out += c.text;
     else if (c.type === 'tab') out += '\t';
     else if (c.type === 'image') out += '￼';
+    else if (c.type === 'footnote') continue;
     else out += c.kind === 'page' ? '\f' : '\n';
   }
   return out;

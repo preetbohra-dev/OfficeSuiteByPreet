@@ -108,7 +108,12 @@ interface State {
   pageEmpty: boolean;
   suppress: boolean;
   colSerial: number;
+  /** Height taken from the bottom of the page by footnotes, separator included. */
+  notes: number;
 }
+
+/** Space above a page's first footnote, where Word draws the separator line. */
+export const FOOTNOTE_SEPARATOR = 12;
 
 interface Snapshot {
   pagesLen: number;
@@ -491,6 +496,7 @@ class Run {
       pageEmpty: true,
       suppress,
       colSerial: (this.s?.colSerial ?? 0) + 1,
+      notes: 0,
     };
   }
 
@@ -646,14 +652,17 @@ class Run {
       const avail = s.bottom - s.y - sb;
       let fit = 0;
       let h = 0;
+      let notes = 0;
       while (i + fit < n) {
         const lh = lines[i + fit]!.height;
-        if (h + lh > avail + EPSILON) break;
+        const nh = this.notesHeight(para, lines[i + fit]!, s.notes + notes === 0);
+        if (h + lh + notes + nh > avail + EPSILON) break;
         h += lh;
+        notes += nh;
         fit++;
       }
       if (i + fit === n) {
-        this.emitParagraphLines(b, pl, i, n, sb);
+        this.emitParagraphLines(b, pl, i, n, sb, para);
         break;
       }
       if (i === 0 && style.keepLinesTogether && !s.colEmpty) {
@@ -672,7 +681,7 @@ class Run {
         }
         k = Math.max(1, fit);
       }
-      this.emitParagraphLines(b, pl, i, i + k, sb);
+      this.emitParagraphLines(b, pl, i, i + k, sb, para);
       i += k;
       this.columnBreak(token(b, i, lines[i]!.start));
     }
@@ -685,6 +694,7 @@ class Run {
     from: number,
     to: number,
     sb: number,
+    para: Paragraph,
   ): void {
     const s = this.s;
     this.advance(sb);
@@ -694,11 +704,32 @@ class Run {
       const line = pl.lines[l]!;
       pushLine(s.page.fragments, 'body', line, x0, s.y, b, undefined, l, fieldText);
       this.advance(line.height);
+      const nh = this.notesHeight(para, line, s.notes === 0);
+      s.notes += nh;
+      s.bottom -= nh;
     }
     if (from === 0) this.locFirst[b] = s.colSerial;
     if (to === pl.lines.length) this.locLast[b] = s.colSerial;
     s.colEmpty = false;
     s.pageEmpty = false;
+  }
+
+  /**
+   * Height of the footnotes referenced on a line, plus the separator when they are the page's
+   * first. shortcut: a footnote is never split across pages and notes in table cells reserve
+   * no space; continue long notes on the next page when documents need it.
+   */
+  private notesHeight(para: Paragraph, line: LineLayout, first: boolean): number {
+    let h = 0;
+    for (const note of para.footnotes ?? []) {
+      if (note.offset < line.start || note.offset >= line.end) continue;
+      for (const p of note.content) {
+        const pl = this.engine.paragraphLayout(p, this.s.geom.colWidth, this.env, this.envKey);
+        h += pl.style.spaceBefore + pl.style.spaceAfter;
+        for (const l of pl.lines) h += l.height;
+      }
+    }
+    return h > 0 && first ? h + FOOTNOTE_SEPARATOR : h;
   }
 
   private bodyFieldText(): FieldText {

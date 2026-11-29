@@ -1,6 +1,7 @@
 import type {
   Block,
   FontSpec,
+  Footnote,
   Inline,
   LayoutDocument,
   Paragraph,
@@ -18,6 +19,8 @@ export const LIST_INDENT = 36;
 export const CELL_PADDING = 5.4;
 /** Sub/superscript size factor, matching the CSS. */
 export const SCRIPT_SCALE = 0.65;
+/** Footnote text size (Word's Footnote Text style), matching the CSS. */
+export const FOOTNOTE_SIZE = 10;
 
 /**
  * Where a layout block lives in the ProseMirror document, so page breaks computed by the layout
@@ -79,12 +82,21 @@ function convertParagraph(node: Node, extraIndent: number): Paragraph {
     italic: !!r.style.italic,
   };
   const content: Inline[] = [];
-  node.forEach((child) => {
+  const footnotes: Footnote[] = [];
+  node.forEach((child, offset) => {
     if (child.isText) {
       const font = inlineFont(child.marks, r.style.fontSize);
       content.push(
         font ? { type: 'text', text: child.text!, font } : { type: 'text', text: child.text! },
       );
+    } else if (child.type === schema.nodes.footnote) {
+      // One character, like every other inline node, so offsets stay document positions.
+      content.push({
+        type: 'text',
+        text: '0',
+        font: { size: r.style.fontSize * SCRIPT_SCALE },
+      });
+      footnotes.push({ offset, content: footnoteParagraphs(child.attrs.text as string) });
     } else if (child.type === schema.nodes.hard_break) {
       content.push({ type: 'text', text: '\n' });
     } else if (child.type === schema.nodes.image) {
@@ -106,7 +118,20 @@ function convertParagraph(node: Node, extraIndent: number): Paragraph {
   if (r.firstLine > 0) style.firstLine = r.firstLine;
   else if (r.firstLine < 0) style.hanging = -r.firstLine;
   if (/^Heading/.test(r.style.id)) style.keepWithNext = true;
-  return { type: 'paragraph', content, style, font: baseFont };
+  const para: Paragraph = { type: 'paragraph', content, style, font: baseFont };
+  if (footnotes.length) para.footnotes = footnotes;
+  return para;
+}
+
+/** A footnote's text as layout paragraphs; the first starts with its number and a space. */
+function footnoteParagraphs(text: string): Paragraph[] {
+  const font = { family: cssFontFamily(DEFAULT_FONT_FAMILY), size: FOOTNOTE_SIZE };
+  return text.split('\n').map((line, i) => ({
+    type: 'paragraph' as const,
+    content: [{ type: 'text', text: i === 0 ? `00 ${line}` : line }],
+    style: { spaceBefore: 0, spaceAfter: 0, lineSpacing: { rule: 'multiple', value: 1 } },
+    font,
+  }));
 }
 
 /** Caches converted blocks per (immutable) ProseMirror node so the engine's caches hit. */

@@ -24,6 +24,7 @@ import type {
   RunProperties,
 } from './model';
 import { commentsRoot, commentXml, readComments, type DocxComment } from './comments';
+import { footnotesRoot, footnoteXml, readFootnotes, type DocxFootnote } from './footnotes';
 import { headerFooterXml, type DocxHeaderFooter } from './header-footer';
 import { DEFAULT_TEXT_WIDTH_TWIPS, HIGHLIGHT_COLORS } from './shared';
 
@@ -36,6 +37,8 @@ export interface DocxWriteInput {
   footer?: DocxHeaderFooter;
   /** Comments, anchored by the `comments` ids on runs. */
   comments?: DocxComment[];
+  /** Footnotes, referenced by `footnote` run content. */
+  footnotes?: DocxFootnote[];
 }
 
 const MAIN = '/word/document.xml';
@@ -170,6 +173,8 @@ function runXml(run: DocxRun, ctx: WriteContext): XmlElement {
       children.push(el('w:tab'));
     } else if (c.type === 'image') {
       children.push(drawingXml(c.image, ctx));
+    } else if (c.type === 'footnote') {
+      children.push(el('w:footnoteReference', { 'w:id': c.id }));
     } else {
       children.push(el('w:br', c.kind === 'line' ? {} : { 'w:type': c.kind }));
     }
@@ -491,6 +496,12 @@ function stylesXml(): XmlElement {
       ),
       el('w:rPr', {}, el('w:i'), el('w:color', { 'w:val': '404040' })),
     ),
+    paragraphStyle(
+      'FootnoteText',
+      'footnote text',
+      el('w:pPr', {}, el('w:spacing', { 'w:after': 0, 'w:line': 240, 'w:lineRule': 'auto' })),
+      el('w:rPr', {}, el('w:sz', { 'w:val': 20 }), el('w:szCs', { 'w:val': 20 })),
+    ),
     // Table of contents entries; Word names these "toc 1".."toc 3".
     [1, 2, 3].map((level) =>
       paragraphStyle(
@@ -613,6 +624,11 @@ export function createDocxPackage(input: DocxWriteInput): OpcPackage {
     );
     pkg.addRelationship(MAIN, REL.comments, '/word/comments.xml');
   }
+  if (input.footnotes?.length) {
+    const root = footnotesRoot(input.footnotes.map(footnoteXml));
+    pkg.writeXml('/word/footnotes.xml', createDocument(root), CT.docxFootnotes);
+    pkg.addRelationship(MAIN, REL.footnotes, '/word/footnotes.xml');
+  }
   addDocProps(pkg, input.coreProperties ?? {});
   return pkg;
 }
@@ -650,6 +666,8 @@ export interface DocxPatchInput {
    * markers of regenerated comments left between body blocks are dropped.
    */
   comments?: DocxComment[];
+  /** The footnotes to keep; `undefined` keeps the footnotes part as it is. */
+  footnotes?: DocxFootnote[];
 }
 
 /**
@@ -775,6 +793,41 @@ function writeComments(
   }
 }
 
+/**
+ * Rewrites the footnotes part with `notes`, keeping separators and the original element of each
+ * unchanged note. Leaves the part alone when nothing changed.
+ */
+function writeFootnotes(pkg: OpcPackage, main: string, notes: DocxFootnote[]): void {
+  const part = pkg.findRelatedPart(main, REL.footnotes);
+  if (!part) {
+    if (!notes.length) return;
+    const root = footnotesRoot(notes.map(footnoteXml));
+    pkg.writeXml('/word/footnotes.xml', createDocument(root), CT.docxFootnotes);
+    pkg.addRelationship(main, REL.footnotes, '/word/footnotes.xml');
+    return;
+  }
+  const doc = pkg.readXml(part);
+  const before = readFootnotes(doc.root);
+  if (JSON.stringify(before) === JSON.stringify(notes)) return;
+  const unchanged = new Map(before.map((f) => [f.id, JSON.stringify(f)]));
+  const original = new Map<number, XmlElement>();
+  const special: XmlNode[] = [];
+  for (const e of elementsNamed(doc.root, 'footnote')) {
+    const type = getAttribute(e, 'w:type');
+    if (type !== undefined && type !== 'normal') special.push(e);
+    else original.set(Number(getAttribute(e, 'w:id')), e);
+  }
+  doc.root.children = [
+    ...special,
+    ...notes.map((f) =>
+      unchanged.get(f.id) === JSON.stringify(f) && original.has(f.id)
+        ? original.get(f.id)!
+        : footnoteXml(f),
+    ),
+  ];
+  pkg.writeXml(part, doc);
+}
+
 /** Updates page size and margins in the final section, keeping its other settings. */
 function patchSection(body: XmlElement, s: DocxSection): void {
   let sectPr = findChild(body, NS.w, 'sectPr');
@@ -873,6 +926,7 @@ export function patchDocx(original: Uint8Array | OpcPackage, input: DocxPatchInp
   mergeStyles(pkg, main);
   if (JSON.stringify(comments) !== JSON.stringify(before))
     writeComments(pkg, main, comments, before);
+  if (input.footnotes) writeFootnotes(pkg, main, input.footnotes);
   addDocProps(pkg, input.coreProperties ?? {});
   return pkg.save();
 }

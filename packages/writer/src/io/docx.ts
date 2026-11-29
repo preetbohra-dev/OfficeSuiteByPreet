@@ -6,6 +6,7 @@ import {
   writeDocx,
   type CoreProperties,
   type DocxBlock,
+  type DocxFootnote,
   type DocxPatchBlock,
   type DocxParagraph,
   type DocxRun,
@@ -119,7 +120,10 @@ function sortMarks(marks: NonNullable<NodeJSON['marks']>): NodeJSON['marks'] {
 }
 
 /** Splits a paragraph's runs into inline content, cut at page breaks. */
-function inlineSegments(runs: DocxRun[]): NodeJSON[][] {
+/** Footnote text by id, while converting one document. */
+type Notes = Map<number, string>;
+
+function inlineSegments(runs: DocxRun[], notes: Notes): NodeJSON[][] {
   const segments: NodeJSON[][] = [[]];
   const push = (node: NodeJSON) => {
     const current = segments.at(-1)!;
@@ -140,7 +144,9 @@ function inlineSegments(runs: DocxRun[]): NodeJSON[][] {
       if (c.type === 'text') {
         if (c.text) push(withMarks({ type: 'text', text: c.text }));
       } else if (c.type === 'tab') push(withMarks({ type: 'text', text: '\t' }));
-      else if (c.type === 'image') {
+      else if (c.type === 'footnote') {
+        push({ type: 'footnote', attrs: { id: c.id, text: notes.get(c.id) ?? '' } });
+      } else if (c.type === 'image') {
         push({
           type: 'image',
           attrs: {
@@ -180,7 +186,7 @@ function paragraphAttrs(p: DocxParagraph, inList: boolean): Partial<ParagraphAtt
   return attrs;
 }
 
-function paragraphNodes(p: DocxParagraph, inList: boolean): NodeJSON[] {
+function paragraphNodes(p: DocxParagraph, inList: boolean, notes: Notes): NodeJSON[] {
   const attrs: Record<string, unknown> = paragraphAttrs(p, inList);
   // Every piece of a paragraph split at page breaks shares its source, so an untouched
   // paragraph is still written back whole.
@@ -195,7 +201,7 @@ function paragraphNodes(p: DocxParagraph, inList: boolean): NodeJSON[] {
     if (content.length) node.content = content;
     return node;
   };
-  const segments = inlineSegments(p.runs);
+  const segments = inlineSegments(p.runs, notes);
   if (segments.length === 1) return [para(segments[0]!)];
   const out: NodeJSON[] = [];
   const allEmpty = segments.every((s) => s.length === 0);
@@ -218,7 +224,7 @@ function listKind(format: string | undefined): 'bullet_list' | 'ordered_list' {
     : 'ordered_list';
 }
 
-function tableNode(t: DocxTable): NodeJSON {
+function tableNode(t: DocxTable, notes: Notes): NodeJSON {
   // Column positions of each cell, so vertical merges can find the cell they continue.
   const grid: (NodeJSON | undefined)[][] = [];
   const rows: NodeJSON[] = [];
@@ -238,7 +244,7 @@ function tableNode(t: DocxTable): NodeJSON {
           continue;
         }
       }
-      const content = convertBlocks(cell.blocks);
+      const content = convertBlocks(cell.blocks, notes);
       const attrs: Record<string, unknown> = { colspan: span, rowspan: 1, colwidth: null };
       if (widths) {
         const slice = widths.slice(col, col + span);
@@ -259,7 +265,7 @@ function tableNode(t: DocxTable): NodeJSON {
 }
 
 /** Converts docx blocks to ProseMirror JSON, grouping numbered paragraphs into nested lists. */
-export function convertBlocks(blocks: DocxBlock[]): NodeJSON[] {
+export function convertBlocks(blocks: DocxBlock[], notes: Notes = new Map()): NodeJSON[] {
   const out: NodeJSON[] = [];
   const stack: OpenList[] = [];
 
@@ -278,7 +284,7 @@ export function convertBlocks(blocks: DocxBlock[]): NodeJSON[] {
   for (const block of blocks) {
     if (block.type === 'table') {
       closeAll();
-      const table = tableNode(block);
+      const table = tableNode(block, notes);
       if (block.source !== undefined) table.attrs = { src: block.source };
       out.push(table);
       continue;
@@ -286,7 +292,7 @@ export function convertBlocks(blocks: DocxBlock[]): NodeJSON[] {
     const numbering = block.numbering;
     if (!numbering) {
       closeAll();
-      out.push(...paragraphNodes(block, false));
+      out.push(...paragraphNodes(block, false, notes));
       continue;
     }
     const { level, numId } = numbering;
@@ -304,7 +310,7 @@ export function convertBlocks(blocks: DocxBlock[]): NodeJSON[] {
       stack.push({ level, numId, node: list });
       top = stack.at(-1)!;
     }
-    const content = paragraphNodes(block, true);
+    const content = paragraphNodes(block, true, notes);
     if (content[0]?.type !== 'paragraph') content.unshift({ type: 'paragraph' });
     top.node.content!.push({ type: 'list_item', content });
   }
@@ -327,7 +333,10 @@ function pageAttrs(section: DocxSection | undefined): Partial<PageAttrs> {
 /** Parses .docx bytes into a Writer document. */
 export function docxToDoc(bytes: Uint8Array): LoadedDocument {
   const docx = readDocx(bytes);
-  const content = convertBlocks(docx.blocks);
+  const content = convertBlocks(
+    docx.blocks,
+    new Map((docx.footnotes ?? []).map((f) => [f.id, f.text])),
+  );
   const commentSources = new Map<number, number[]>();
   for (const block of docx.blocks) {
     for (const id of block.commentIds ?? []) {
@@ -426,7 +435,7 @@ function runProperties(marks: readonly Mark[]): {
   return link === undefined ? { props, comments } : { props, link, comments };
 }
 
-function runsOf(paragraph: Node): DocxRun[] {
+function runsOf(paragraph: Node, state: ExportState): DocxRun[] {
   const runs: DocxRun[] = [];
   paragraph.forEach((child) => {
     const { props, link, comments } = runProperties(child.marks);
@@ -440,6 +449,9 @@ function runsOf(paragraph: Node): DocxRun[] {
       }
     } else if (child.type.name === 'hard_break') {
       run.content.push({ type: 'break', kind: 'line' });
+    } else if (child.type.name === 'footnote') {
+      run.properties = { vertAlign: 'superscript' };
+      run.content.push({ type: 'footnote', id: footnoteId(child, state) });
     } else if (child.type.name === 'image') {
       const { data, contentType } = dataUrlToBytes(child.attrs.src as string);
       run.content.push({
@@ -458,9 +470,9 @@ function runsOf(paragraph: Node): DocxRun[] {
   return runs;
 }
 
-function paragraphOf(node: Node): DocxParagraph {
+function paragraphOf(node: Node, state: ExportState): DocxParagraph {
   const a = node.attrs as ParagraphAttrs;
-  const p: DocxParagraph = { type: 'paragraph', runs: runsOf(node) };
+  const p: DocxParagraph = { type: 'paragraph', runs: runsOf(node, state) };
   if (a.style !== 'Normal') p.styleId = a.style;
   const props: ParagraphProperties = {};
   if (a.align !== null) props.align = a.align;
@@ -488,6 +500,39 @@ interface ExportState {
   written?: Set<number>;
   /** The comments still anchored somewhere, to write to the comments part. */
   comments: Comment[];
+  /** Footnotes written so far, and the ids they use (including those in verbatim blocks). */
+  footnotes: DocxFootnote[];
+  footnoteIds: Set<number>;
+}
+
+/**
+ * The docx id for a footnote being written: its own, unless that is missing or taken (a
+ * pasted copy), then the next free one.
+ */
+function footnoteId(node: Node, state: ExportState): number {
+  let id = node.attrs.id as number | null;
+  if (typeof id !== 'number' || id < 1 || state.footnoteIds.has(id)) {
+    id = Math.max(0, ...state.footnoteIds) + 1;
+  }
+  state.footnoteIds.add(id);
+  state.footnotes.push({ id, text: node.attrs.text as string });
+  return id;
+}
+
+/** Records the footnotes inside blocks that are written back verbatim. */
+function keepFootnotes(doc: Node, state: ExportState): ExportState {
+  doc.descendants((block) => {
+    if (typeof block.attrs.src !== 'number') return true;
+    if (!state.keep?.has(block.attrs.src)) return false;
+    block.descendants((node) => {
+      if (node.type.name === 'footnote' && typeof node.attrs.id === 'number') {
+        state.footnoteIds.add(node.attrs.id);
+        state.footnotes.push({ id: node.attrs.id, text: node.attrs.text as string });
+      }
+    });
+    return false;
+  });
+  return state;
 }
 
 /** For each comment, the body index of every block its marks are in; `null` for new blocks. */
@@ -515,7 +560,10 @@ function exportState(doc: Node, original: DocxOriginal | undefined): ExportState
   const textWidth = page.pageWidth - page.marginLeft - page.marginRight;
   const marked = commentBlocks(doc);
   const all = doc.attrs.comments as Comment[];
-  if (!original) return { nextNumId: 1, textWidth, comments: all.filter((c) => marked.has(c.id)) };
+  const notes = { footnotes: [], footnoteIds: new Set<number>() };
+  if (!original) {
+    return { nextNumId: 1, textWidth, comments: all.filter((c) => marked.has(c.id)), ...notes };
+  }
   const keep = new Set<number>();
   for (const [src, now] of fingerprintsBySource(doc)) {
     const then = original.fingerprints.get(src);
@@ -539,7 +587,8 @@ function exportState(doc: Node, original: DocxOriginal | undefined): ExportState
     return !!sources?.length && sources.every((src) => keep.has(src));
   };
   const comments = all.filter((c) => marked.has(c.id) || verbatim(c.id));
-  return { nextNumId: 1, textWidth, original, keep, written: new Set(), comments };
+  const state = { nextNumId: 1, textWidth, original, keep, written: new Set<number>(), comments };
+  return keepFootnotes(doc, { ...state, ...notes });
 }
 
 /**
@@ -623,7 +672,7 @@ function listParagraphs(
           if (source !== 'skip') out.push({ type: 'raw', source });
           return;
         }
-        const p = paragraphOf(child);
+        const p = paragraphOf(child, state);
         if (index === 0) {
           p.numbering = existing
             ? { numId: list.attrs.numId as number, level, format, start, existing: true }
@@ -670,7 +719,7 @@ function blocksOf(parent: Node, state: ExportState, self = false): DocxPatchBloc
     }
     switch (node.type.name) {
       case 'paragraph':
-        out.push(paragraphOf(node));
+        out.push(paragraphOf(node, state));
         break;
       case 'page_break':
         out.push({
@@ -710,6 +759,7 @@ export function docToDocx(
   const input = {
     coreProperties,
     comments: state.comments,
+    footnotes: state.footnotes,
     section: {
       pageWidth: page.pageWidth,
       pageHeight: page.pageHeight,
