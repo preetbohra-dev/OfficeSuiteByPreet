@@ -1,5 +1,11 @@
-import { _electron as electron, expect, test, type Page } from '@playwright/test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,24 +74,27 @@ test('Home and every editor pass axe in light and dark', async () => {
       dialog.showMessageBoxSync = (() => 0) as never;
     });
     await app.close();
-    rmSync(userData, { recursive: true, force: true });
+    rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
 
 test('View > Theme switches every window and is remembered', async () => {
   const userData = mkdtempSync(join(tmpdir(), 'workdeck-theme-'));
+  let app: ElectronApplication | undefined;
   try {
-    let app = await launch(userData);
+    app = await launch(userData);
     await app.firstWindow();
     expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system');
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu()?.getMenuItemById('theme-dark')?.click(),
     );
     await expect
-      .poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource))
+      .poll(() => app!.evaluate(({ nativeTheme }) => nativeTheme.themeSource))
       .toBe('dark');
-    await expect.poll(() => readFileSync(join(userData, 'theme.json'), 'utf8')).toBe('"dark"');
+    const saved = join(userData, 'theme.json');
+    await expect.poll(() => (existsSync(saved) ? readFileSync(saved, 'utf8') : '')).toBe('"dark"');
     await app.close();
+    app = undefined;
 
     app = await launch(userData);
     await app.firstWindow();
@@ -95,8 +104,8 @@ test('View > Theme switches every window and is remembered', async () => {
         ({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('theme-dark')?.checked,
       ),
     ).toBe(true);
-    await app.close();
   } finally {
-    rmSync(userData, { recursive: true, force: true });
+    await app?.close();
+    rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
