@@ -83,6 +83,10 @@ export interface WriterCtx {
   setShowComments(on: boolean): void;
   /** Puts the cursor in the text of the footnote referenced at `pos`. */
   editFootnote(pos: number): void;
+  /** Whether the app has an assistant, and its pane. */
+  hasAssistant: boolean;
+  showAssistant: boolean;
+  setShowAssistant(on: boolean): void;
   /** Mail merge recipients, once a list has been chosen. */
   mergeData: MergeData | null;
   pickRecipients(): void;
@@ -257,6 +261,14 @@ export function buildRegistry(): CommandRegistry<WriterCtx> {
       keywords: ['toc', 'contents', 'headings'],
       run: (ctx) => run(ctx, insertTableOfContents(ctx.pageOf)),
       isEnabled: (ctx) => !!ctx.editor,
+    },
+    {
+      id: 'review.assistant',
+      label: 'Assistant',
+      keywords: ['ai', 'rewrite', 'summarize', 'improve', 'grammar', 'claude', 'ollama'],
+      isEnabled: (ctx) => ctx.hasAssistant,
+      isChecked: (ctx) => ctx.showAssistant,
+      run: (ctx) => ctx.setShowAssistant(!ctx.showAssistant),
     },
     {
       id: 'mailings.recipients',

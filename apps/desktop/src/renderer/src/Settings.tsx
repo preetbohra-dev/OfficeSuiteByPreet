@@ -1,0 +1,157 @@
+import { useEffect, useState } from 'react';
+import type { AiProvider, AiSettings, AiSettingsUpdate } from '../../shared/ai';
+
+const message = (e: unknown) =>
+  (e instanceof Error ? e.message : String(e)).replace(
+    /^Error invoking remote method '[^']+': (Error: )?/,
+    '',
+  );
+
+/** Settings on Home: the assistant's provider, key and models. */
+export function Settings() {
+  const api = window.workdeck;
+  const [settings, setSettings] = useState<AiSettings>();
+  const [key, setKey] = useState('');
+  const [status, setStatus] = useState<string>();
+
+  useEffect(() => {
+    void api.aiSettings().then(setSettings);
+  }, [api]);
+
+  const update = async (change: AiSettingsUpdate, done?: string) => {
+    try {
+      setSettings(await api.updateAiSettings(change));
+      setStatus(done);
+    } catch (e) {
+      setStatus(message(e));
+    }
+  };
+
+  const test = async () => {
+    setStatus('Testing…');
+    try {
+      const reply = await api.askAssistant({ action: 'fix', text: 'Helo wrld' });
+      setStatus(`It works. Asked to fix “Helo wrld”, it answered: “${reply}”`);
+    } catch (e) {
+      setStatus(message(e));
+    }
+  };
+
+  if (!settings) return null;
+  const choice = (provider: AiProvider, label: string, detail: string) => (
+    <label className="settings__choice">
+      <input
+        type="radio"
+        name="ai-provider"
+        checked={settings.provider === provider}
+        onChange={() => void update({ provider })}
+      />
+      <span>
+        <strong>{label}</strong>
+        <small>{detail}</small>
+      </span>
+    </label>
+  );
+
+  return (
+    <section className="settings" aria-labelledby="ai-heading">
+      <h2 id="ai-heading">Assistant</h2>
+      <p>
+        The assistant can rewrite, shorten, correct and summarize text in Writer. It is off until
+        you choose where it runs. Nothing is sent anywhere until you ask it for something.
+      </p>
+      <fieldset>
+        <legend>Where the assistant runs</legend>
+        {choice('off', 'Off', 'No assistant.')}
+        {choice(
+          'claude',
+          'Claude (Anthropic)',
+          'Text you send goes to Anthropic, using your own API key.',
+        )}
+        {choice(
+          'ollama',
+          'Ollama on this computer',
+          'Text stays on this computer. Install Ollama and a model first.',
+        )}
+      </fieldset>
+
+      {settings.provider === 'claude' && (
+        <div className="settings__group">
+          <label>
+            API key
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder={
+                settings.hasKey ? 'Saved (hidden). Paste a new key to replace it.' : 'sk-ant-…'
+              }
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </label>
+          <div className="settings__row">
+            <button
+              disabled={!key.trim()}
+              onClick={() =>
+                void update({ apiKey: key }, 'Key saved, encrypted on this computer.').then(() =>
+                  setKey(''),
+                )
+              }
+            >
+              Save key
+            </button>
+            {settings.hasKey && (
+              <button onClick={() => void update({ apiKey: '' }, 'Key removed.')}>
+                Remove key
+              </button>
+            )}
+          </div>
+          <label>
+            Model
+            <input
+              value={settings.claudeModel}
+              onChange={(e) => setSettings({ ...settings, claudeModel: e.target.value })}
+              onBlur={(e) =>
+                void update({ claudeModel: e.target.value.trim() || 'claude-opus-5-5' })
+              }
+            />
+          </label>
+        </div>
+      )}
+
+      {settings.provider === 'ollama' && (
+        <div className="settings__group">
+          <label>
+            Server
+            <input
+              value={settings.ollamaUrl}
+              onChange={(e) => setSettings({ ...settings, ollamaUrl: e.target.value })}
+              onBlur={(e) =>
+                void update({ ollamaUrl: e.target.value.trim() || 'http://localhost:11434' })
+              }
+            />
+          </label>
+          <label>
+            Model
+            <input
+              value={settings.ollamaModel}
+              onChange={(e) => setSettings({ ...settings, ollamaModel: e.target.value })}
+              onBlur={(e) => void update({ ollamaModel: e.target.value.trim() || 'llama3.2' })}
+            />
+          </label>
+        </div>
+      )}
+
+      {settings.provider !== 'off' && (
+        <div className="settings__row">
+          <button onClick={() => void test()}>Test the assistant</button>
+        </div>
+      )}
+      {status && (
+        <p className="settings__status" role="status">
+          {status}
+        </p>
+      )}
+    </section>
+  );
+}

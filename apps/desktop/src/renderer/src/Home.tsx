@@ -13,9 +13,10 @@ import type { ContentMatch } from '../../shared/search';
 import type { UpdateInfo } from '../../shared/updates';
 import logoUrl from '../../../build/icon.svg';
 import { AppIcon } from './AppIcon';
+import { Settings } from './Settings';
 
 type Tab = 'recent' | 'pinned';
-type Section = 'home' | 'new' | 'open';
+type Section = 'home' | 'new' | 'open' | 'settings';
 
 function greeting(now: Date): string {
   const hour = now.getHours();
@@ -119,6 +120,12 @@ export function Home() {
           active={false}
           onClick={() => void api.openWindow({ view: 'notes' })}
         />
+        <RailButton
+          icon="⚙"
+          label="Settings"
+          active={section === 'settings'}
+          onClick={() => setSection('settings')}
+        />
         <div className="home__rail-spacer" />
         <div className="home__version">Version {api.version}</div>
       </nav>
@@ -174,26 +181,30 @@ export function Home() {
           </section>
         )}
 
-        <section aria-labelledby="new-heading">
-          <h2 id="new-heading">New</h2>
-          <div className="home__new">
-            {EDITOR_KINDS.map((kind) => (
-              <button
-                key={kind}
-                className={`new-tile new-tile--${kind}`}
-                onClick={() => void api.openWindow({ view: kind })}
-              >
-                <span className="new-tile__page">
-                  <AppIcon kind={kind} size={40} />
-                </span>
-                <span className="new-tile__label">{APPS[kind].newLabel}</span>
-                <span className="new-tile__app">{APPS[kind].name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        {section === 'settings' && <Settings />}
 
-        {section !== 'new' && (
+        {section !== 'settings' && (
+          <section aria-labelledby="new-heading">
+            <h2 id="new-heading">New</h2>
+            <div className="home__new">
+              {EDITOR_KINDS.map((kind) => (
+                <button
+                  key={kind}
+                  className={`new-tile new-tile--${kind}`}
+                  onClick={() => void api.openWindow({ view: kind })}
+                >
+                  <span className="new-tile__page">
+                    <AppIcon kind={kind} size={40} />
+                  </span>
+                  <span className="new-tile__label">{APPS[kind].newLabel}</span>
+                  <span className="new-tile__app">{APPS[kind].name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {section !== 'new' && section !== 'settings' && (
           <section className="home__files" aria-label="Files">
             <div className="home__tabs" role="tablist">
               <TabButton tab="recent" current={tab} onSelect={setTab}>

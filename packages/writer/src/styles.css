@@ -608,3 +608,56 @@
   content: attr(data-value);
   font-size: var(--wd-merge-size, 1rem);
 }
+
+/* ---------- Assistant ---------- */
+
+.wd-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  flex: none;
+  padding: 12px;
+  overflow: auto;
+  border-left: 1px solid var(--wd-border);
+  background: var(--wd-surface);
+}
+
+.wd-assistant-hint,
+.wd-assistant-status {
+  margin: 0;
+  color: var(--wd-text-muted);
+  font-size: 12px;
+}
+
+.wd-assistant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wd-assistant-request {
+  min-height: 64px;
+  resize: vertical;
+  font: inherit;
+}
+
+.wd-assistant-error {
+  margin: 0;
+  color: #b42318;
+}
+
+.wd-assistant-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+}
+
+.wd-assistant-text {
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow: auto;
+}
