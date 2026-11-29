@@ -10,10 +10,25 @@ import {
   type XlsxRow,
   type XlsxSheetInput,
 } from '@workdeck/formats-ooxml';
-import { formatFormula, isError, parse, translateReferences } from '@workdeck/formula';
-import { cellKey, formatRange, keyCol, keyRow, parseRange, type CellRange } from '../model/address';
+import {
+  formatFormula,
+  fromFileFormula,
+  isError,
+  parse,
+  toFileFormula,
+  translateReferences,
+} from '@workdeck/formula';
+import {
+  cellKey,
+  formatRange,
+  inRange,
+  keyCol,
+  keyRow,
+  parseRange,
+  type CellRange,
+} from '../model/address';
 import { checkFormula, SpreadsheetDocument } from '../model/document';
-import { literalText, unmarkLiteral } from '../model/numberFormat';
+import { isDateFormat, literalText, unmarkLiteral } from '../model/numberFormat';
 import type { CondRule, CondStyle, Sheet } from '../model/sheet';
 import { styleId, type BorderLineStyle, type BorderSide, type CellStyle } from '../model/style';
 
@@ -193,11 +208,18 @@ export function readWorkbook(data: Uint8Array): SpreadsheetDocument {
       if (style) sheet.rowStyles.set(r.index, style);
     }
     const masters = new Map<number, { row: number; col: number; formula: string }>();
+    // Cells an array formula spills into hold only cached values; the engine refills them.
+    // shortcut: legacy Ctrl+Shift+Enter arrays are read as dynamic arrays too.
+    const arrays: CellRange[] = [];
     for (const cell of xs.cells) {
       if (cell.formulaKind === 'shared' && cell.formula && cell.sharedIndex !== undefined) {
         masters.set(cell.sharedIndex, { row: cell.row, col: cell.col, formula: cell.formula });
       }
+      const spill = cell.formulaKind === 'array' && cell.formulaRef && parseRange(cell.formulaRef);
+      if (spill) arrays.push(spill.range);
     }
+    const spilledInto = (row: number, col: number) =>
+      arrays.some((r) => inRange(r, row, col) && (r.top !== row || r.left !== col));
     for (const cell of xs.cells) {
       const k = cellKey(cell.row, cell.col);
       const style = styleOf(cell.style);
@@ -216,14 +238,24 @@ export function readWorkbook(data: Uint8Array): SpreadsheetDocument {
         }
       }
       if (formula && !checkFormula('=' + formula)) {
-        sheet.cells.set(k, '=' + formula);
+        sheet.cells.set(k, '=' + fromFileFormula(formula));
         continue;
       }
       const v = cell.value;
-      if (v === null || v === '') continue;
+      if (v === null || v === '' || spilledInto(cell.row, cell.col)) continue;
+      // 1904-system dates move to the 1900 system Workdeck saves in.
+      // shortcut: only date-formatted literals move; date numbers typed into formulas do not.
+      const shift =
+        book.date1904 && typeof v === 'number' && isDateFormat(style?.numFmt) ? 1462 : 0;
       sheet.cells.set(
         k,
-        typeof v === 'object' ? v.error : typeof v === 'string' ? literalText(v) : v,
+        typeof v === 'object'
+          ? v.error
+          : typeof v === 'string'
+            ? literalText(v)
+            : typeof v === 'number'
+              ? v + shift
+              : v,
       );
     }
     for (const ref of xs.merges ?? []) {
@@ -289,7 +321,7 @@ export function readWorkbook(data: Uint8Array): SpreadsheetDocument {
   });
   for (const n of book.definedNames) {
     if (n.name.startsWith('_xlnm.') || n.localSheet !== undefined) continue;
-    doc.names.set(n.name.toUpperCase(), { name: n.name, formula: n.formula });
+    doc.names.set(n.name.toUpperCase(), { name: n.name, formula: fromFileFormula(n.formula) });
   }
   doc.rebuildEngine();
   doc.dirty = false;
@@ -364,9 +396,27 @@ export function writeWorkbook(doc: SpreadsheetDocument, activeSheet = 0): Uint8A
       if (typeof input === 'string' && input.startsWith('=') && input.length > 1) {
         const v = doc.getValue(sheet, row, col);
         const value = isError(v) ? { error: v.code } : v;
-        put(row, col, { formula: input.slice(1), value, style });
+        const formula = toFileFormula(input.slice(1));
+        const spill = doc.engine.source.getSpill?.(sheet.name, row, col);
+        if (!spill) {
+          put(row, col, { formula, value, style });
+          continue;
+        }
+        const area = { top: spill.top, left: spill.left, bottom: spill.bottom, right: spill.right };
+        put(row, col, { formula, value, style, spill: formatRange(area) });
+        // Cached values for the spilled cells, for readers that do not recalculate.
+        for (let r = area.top; r <= area.bottom; r++) {
+          for (let c = area.left; c <= area.right; c++) {
+            if (r === row && c === col) continue;
+            const sv = doc.getValue(sheet, r, c);
+            const cellStyle = styleIndex(sheet.styles.get(cellKey(r, c)));
+            put(r, c, { value: isError(sv) ? { error: sv.code } : sv, style: cellStyle });
+          }
+        }
       } else if (input === undefined) {
-        if (style) put(row, col, { value: null, style });
+        // A styled spilled cell already got its cached value from the anchor.
+        if (style && !doc.engine.getSpillAnchor(sheet.name, row, col))
+          put(row, col, { value: null, style });
       } else {
         const value = unmarkLiteral(input);
         put(row, col, style ? { value, style } : value);
@@ -416,7 +466,10 @@ export function writeWorkbook(doc: SpreadsheetDocument, activeSheet = 0): Uint8A
   return writeXlsx({
     sheets,
     formats,
-    definedNames: [...doc.names.values()].map((n) => ({ name: n.name, formula: n.formula })),
+    definedNames: [...doc.names.values()].map((n) => ({
+      name: n.name,
+      formula: toFileFormula(n.formula),
+    })),
     activeSheet,
   });
 }

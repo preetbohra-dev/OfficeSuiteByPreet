@@ -89,6 +89,9 @@ export function formatFormula(node: Node): string {
     case 'name':
       return node.name;
     case 'call':
+      if (node.name === 'ANCHORARRAY' && node.args[0]?.type === 'ref') {
+        return formatFormula(node.args[0]) + '#';
+      }
       return `${node.name}(${node.args.map(formatFormula).join(',')})`;
     case 'unary':
       return node.op + wrap(node.operand, 7);

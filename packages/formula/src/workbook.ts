@@ -1,4 +1,4 @@
-import { MAX_COLS, formatAddress, parseAddress } from './address';
+import { MAX_COLS, MAX_ROWS, formatAddress, parseAddress } from './address';
 import type { Node } from './ast';
 import { createContext, evaluate, toCellValue, type EvalContext } from './evaluator';
 import { formatFormula } from './format';
@@ -11,7 +11,8 @@ import {
   type ReferencedArea,
   type StructuralChange,
 } from './references';
-import { Errors, type CellSource, type Scalar } from './types';
+import { Errors, RangeRef, isMatrix, type CellSource, type Scalar, type Value } from './types';
+import { isMulti, toMatrix } from './values';
 
 /** What a cell can be set to. Strings starting with `=` are formulas. */
 export type CellInput = number | string | boolean | null;
@@ -51,6 +52,14 @@ interface FormulaCell {
   areaDeps: ReferencedArea[];
   names: Set<string>;
   volatile: boolean;
+  /** References built while evaluating (OFFSET, INDIRECT, A1#), kept as extra precedents. */
+  dynamic: ReferencedArea[];
+}
+
+/** Where an array formula wants to spill; `blocked` when a non-empty cell is in the way. */
+interface Spill extends ReferencedArea {
+  sheetKey: string;
+  blocked: boolean;
 }
 
 interface Loc {
@@ -64,6 +73,16 @@ const key = (sheet: string) => sheet.toUpperCase();
 const cellKey = (row: number, col: number) => row * MAX_COLS + col;
 const cellId = (sheetKey: string, row: number, col: number) =>
   `${sheetKey}\u0000${row}\u0000${col}`;
+
+function overlaps(a: ReferencedArea, b: ReferencedArea): boolean {
+  return (
+    key(a.sheet) === key(b.sheet) &&
+    a.top <= b.bottom &&
+    b.top <= a.bottom &&
+    a.left <= b.right &&
+    b.left <= a.right
+  );
+}
 
 function contains(a: ReferencedArea, sheetKey: string, row: number, col: number): boolean {
   return (
@@ -88,6 +107,10 @@ export class Workbook {
   private readonly now: () => Date;
   private readonly random: () => number;
   private circular = new Set<string>();
+  /** Array formulas by anchor id, with the area they spill (or would spill) into. */
+  private readonly spills = new Map<string, Spill>();
+  /** Cells showing a spilled value (not the anchor), mapped to their anchor's id. */
+  private readonly spilled = new Map<string, string>();
 
   /** The read-only view formulas are evaluated against. */
   readonly source: CellSource = {
@@ -100,6 +123,10 @@ export class Workbook {
     hasSheet: (sheet) => this.sheets.has(key(sheet)),
     getName: (name, sheet) =>
       this.names.get(`${key(sheet)}!${key(name)}`) ?? this.names.get(key(name)),
+    getSpill: (sheet, row, col) => {
+      const s = this.spills.get(cellId(key(sheet), row, col));
+      return s && !s.blocked ? new RangeRef(s.sheet, s.top, s.left, s.bottom, s.right) : undefined;
+    },
   };
 
   constructor(options: WorkbookOptions = {}) {
@@ -192,11 +219,40 @@ export class Workbook {
     return this.recalculate();
   }
 
+  /** The anchor (formula cell) whose array spills over a cell, as `{ row, col }`. */
+  getSpillAnchor(
+    sheet: string,
+    row: number,
+    col: number,
+  ): { row: number; col: number } | undefined {
+    const anchor = this.spilled.get(cellId(key(sheet), row, col));
+    const f = anchor === undefined ? undefined : this.formulas.get(anchor);
+    return f && { row: f.row, col: f.col };
+  }
+
+  /** Areas that array formulas on a sheet currently spill into, anchors included. */
+  getSpills(sheet: string): RangeRef[] {
+    const sk = key(sheet);
+    return [...this.spills.values()]
+      .filter((s) => s.sheetKey === sk && !s.blocked)
+      .map((s) => new RangeRef(s.sheet, s.top, s.left, s.bottom, s.right));
+  }
+
   /** Evaluates dirty formulas (and volatile ones) in dependency order. */
   recalculate(): RecalcResult {
     if (!this.changed.size) return { evaluated: 0, cycles: [] };
     for (const f of this.formulas.values()) if (f.volatile) this.changed.set(f.id, f);
+    const result = this.pass();
+    // Spills that moved and newly found dynamic references leave cells changed; settle them.
+    for (let i = 0; this.changed.size && i < 8; i++) {
+      const r = this.pass();
+      result.evaluated += r.evaluated;
+      result.cycles.push(...r.cycles);
+    }
+    return result;
+  }
 
+  private pass(): RecalcResult {
     // Everything downstream of a change is dirty.
     const dirty = new Map<string, FormulaCell>();
     const seen = new Set<string>();
@@ -224,12 +280,12 @@ export class Workbook {
         cycles.push(comp.map((f) => this.describe(f.id)));
         for (const f of comp) {
           this.circular.add(this.describe(f.id));
-          this.write(f.sheetKey, f.row, f.col, CIRCULAR_ERROR);
+          this.place(f, CIRCULAR_ERROR);
         }
         continue;
       }
       this.circular.delete(this.describe(first.id));
-      this.write(first.sheetKey, first.row, first.col, this.evaluateCell(first));
+      this.place(first, this.evaluateCell(first));
       evaluated++;
     }
     return { evaluated, cycles };
@@ -289,6 +345,9 @@ export class Workbook {
     const s = this.sheet(sheet);
     const sk = key(s.name);
     const id = cellId(sk, row, col);
+    // Clearing a spilled cell does nothing; typing over one blocks the spill.
+    if (this.spilled.has(id) && !ast && (input === null || input === '')) return;
+    this.spilled.delete(id);
     this.removeFormula(id);
     s.rows = Math.max(s.rows, row + 1);
     s.cols = Math.max(s.cols, col + 1);
@@ -301,6 +360,7 @@ export class Workbook {
         areaDeps: [],
         names: new Set(),
         volatile: false,
+        dynamic: [],
       };
       this.formulas.set(id, f);
       this.register(f);
@@ -315,6 +375,8 @@ export class Workbook {
   private removeFormula(id: string): void {
     const f = this.formulas.get(id);
     if (!f) return;
+    for (const [cid] of this.clearSpill(f)) this.changed.set(cid, this.locOf(cid));
+    this.spills.delete(id);
     this.unregister(f);
     this.formulas.delete(id);
     this.circular.delete(this.describe(id));
@@ -349,6 +411,11 @@ export class Workbook {
       }
     };
     addFrom(f.ast);
+    for (const a of f.dynamic) {
+      if (a.top === a.bottom && a.left === a.right)
+        f.cellDeps.add(cellId(key(a.sheet), a.top, a.left));
+      else f.areaDeps.push(a);
+    }
     for (const id of f.cellDeps) {
       let set = this.cellDependents.get(id);
       if (!set) this.cellDependents.set(id, (set = new Set()));
@@ -390,6 +457,15 @@ export class Workbook {
       const f = this.formulas.get(id)!;
       if (f.areaDeps.some((a) => contains(a, loc.sheetKey, loc.row, loc.col))) out.add(id);
     }
+    // An array formula re-spills when a cell in its way is filled or cleared.
+    for (const [id, s] of this.spills) {
+      if (
+        id !== loc.id &&
+        this.spilled.get(loc.id) !== id &&
+        contains(s, loc.sheetKey, loc.row, loc.col)
+      )
+        out.add(id);
+    }
     return out;
   }
 
@@ -397,8 +473,15 @@ export class Workbook {
   private precedentsIn(f: FormulaCell, dirty: Map<string, FormulaCell>): FormulaCell[] {
     const out: FormulaCell[] = [];
     for (const id of f.cellDeps) {
-      const d = dirty.get(id);
+      const d = dirty.get(id) ?? dirty.get(this.spilled.get(id) ?? '');
       if (d) out.push(d);
+    }
+    // Reading part of a spill depends on its anchor.
+    if (f.areaDeps.length) {
+      for (const [id, s] of this.spills) {
+        const d = dirty.get(id);
+        if (d && d !== f && !s.blocked && f.areaDeps.some((a) => overlaps(a, s))) out.push(d);
+      }
     }
     if (f.areaDeps.length) {
       for (const d of dirty.values()) {
@@ -465,7 +548,8 @@ export class Workbook {
     return out;
   }
 
-  private evaluateCell(f: FormulaCell): Scalar {
+  private evaluateCell(f: FormulaCell): Value {
+    const dynamic: ReferencedArea[] = [];
     const ctx: EvalContext = createContext(this.source, {
       sheet: this.sheets.get(f.sheetKey)!.name,
       row: f.row,
@@ -473,12 +557,109 @@ export class Workbook {
       registry: this.registry,
       now: this.now,
       random: this.random,
+      onReference: (r) => dynamic.push(r),
     });
+    let v: Value;
     try {
-      return toCellValue(evaluate(f.ast, ctx), ctx);
+      v = evaluate(f.ast, ctx);
+      v = isMulti(v) ? toMatrix(v, ctx) : toCellValue(v, ctx);
     } catch {
-      return Errors.VALUE;
+      v = Errors.VALUE;
     }
+    const sig = (as: ReferencedArea[]) =>
+      as.map((a) => `${key(a.sheet)}!${a.top},${a.left},${a.bottom},${a.right}`).join(';');
+    if (sig(dynamic) !== sig(f.dynamic)) {
+      // New precedents: re-register and evaluate again next pass, now in the right order.
+      this.unregister(f);
+      f.dynamic = dynamic;
+      this.register(f);
+      this.changed.set(f.id, f);
+    }
+    return v;
+  }
+
+  private locOf(id: string): Loc {
+    const [sheetKey, row, col] = id.split('\u0000') as [string, string, string];
+    return { id, sheetKey, row: Number(row), col: Number(col) };
+  }
+
+  /** Writes a formula's result: a value at the anchor, or an array spilled from it. */
+  private place(f: FormulaCell, v: Value): void {
+    const before = this.clearSpill(f);
+    const s = this.sheets.get(f.sheetKey)!;
+    if (!isMatrix(v)) {
+      this.spills.delete(f.id);
+      this.write(f.sheetKey, f.row, f.col, v as Scalar);
+    } else {
+      const spill: Spill = {
+        sheet: s.name,
+        sheetKey: f.sheetKey,
+        top: f.row,
+        left: f.col,
+        bottom: f.row + v.length - 1,
+        right: f.col + (v[0]?.length ?? 1) - 1,
+        blocked: false,
+      };
+      spill.blocked =
+        spill.bottom >= MAX_ROWS || spill.right >= MAX_COLS || this.inTheWay(spill, f.id);
+      this.spills.set(f.id, spill);
+      if (spill.blocked) {
+        this.write(f.sheetKey, f.row, f.col, Errors.SPILL);
+      } else {
+        v.forEach((row, r) =>
+          row.forEach((x, c) => {
+            const id = cellId(f.sheetKey, f.row + r, f.col + c);
+            if (id !== f.id) this.spilled.set(id, f.id);
+            this.write(f.sheetKey, f.row + r, f.col + c, x ?? 0);
+          }),
+        );
+        s.rows = Math.max(s.rows, spill.bottom + 1);
+        s.cols = Math.max(s.cols, spill.right + 1);
+      }
+    }
+    // Cells whose spilled value changed must recalculate their own dependents.
+    const ids = new Set(before.keys());
+    const after = this.spills.get(f.id);
+    if (after && !after.blocked) {
+      for (let r = after.top; r <= after.bottom; r++)
+        for (let c = after.left; c <= after.right; c++) ids.add(cellId(f.sheetKey, r, c));
+    }
+    ids.delete(f.id);
+    for (const id of ids) {
+      const loc = this.locOf(id);
+      if ((before.get(id) ?? null) !== (s.cells.get(cellKey(loc.row, loc.col)) ?? null))
+        this.changed.set(id, loc);
+    }
+  }
+
+  /** True when a cell of the spill area (other than the anchor) holds anything. */
+  private inTheWay(s: Spill, anchor: string): boolean {
+    const cells = this.sheets.get(s.sheetKey)!.cells;
+    for (let r = s.top; r <= s.bottom; r++) {
+      for (let c = s.left; c <= s.right; c++) {
+        const id = cellId(s.sheetKey, r, c);
+        if (id !== anchor && (cells.has(cellKey(r, c)) || this.formulas.has(id))) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Removes the values a formula spilled, returning them by cell id. */
+  private clearSpill(f: FormulaCell): Map<string, Scalar> {
+    const out = new Map<string, Scalar>();
+    const s = this.spills.get(f.id);
+    if (!s || s.blocked) return out;
+    const cells = this.sheets.get(f.sheetKey)?.cells;
+    for (let r = s.top; r <= s.bottom; r++) {
+      for (let c = s.left; c <= s.right; c++) {
+        const id = cellId(f.sheetKey, r, c);
+        if (this.spilled.get(id) !== f.id) continue;
+        this.spilled.delete(id);
+        out.set(id, cells?.get(cellKey(r, c)) ?? null);
+        cells?.delete(cellKey(r, c));
+      }
+    }
+    return out;
   }
 
   private restructure(change: StructuralChange): void {
@@ -502,7 +683,8 @@ export class Workbook {
       for (const [k, value] of s.cells) {
         const row = Math.floor(k / MAX_COLS);
         const col = k % MAX_COLS;
-        if (!this.formulas.has(cellId(sk, row, col)))
+        const id = cellId(sk, row, col);
+        if (!this.formulas.has(id) && !this.spilled.has(id))
           snapshot.push({ sheet: s.name, row, col, value });
       }
     }

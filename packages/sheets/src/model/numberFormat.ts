@@ -4,6 +4,7 @@ import {
   formatText,
   isError,
   parseNumberText,
+  pickSection,
   serialToDate,
   serialToTime,
   type Scalar,
@@ -53,38 +54,6 @@ export const CATEGORY_LABELS: Record<FormatCategory, string> = {
   custom: 'Custom',
 };
 
-/** Built-in number formats by OOXML numFmtId. */
-export const BUILTIN_FORMATS: Record<number, string> = {
-  0: 'General',
-  1: '0',
-  2: '0.00',
-  3: '#,##0',
-  4: '#,##0.00',
-  9: '0%',
-  10: '0.00%',
-  11: '0.00E+00',
-  12: '# ?/?',
-  13: '# ??/??',
-  14: 'm/d/yyyy',
-  15: 'd-mmm-yy',
-  16: 'd-mmm',
-  17: 'mmm-yy',
-  18: 'h:mm AM/PM',
-  19: 'h:mm:ss AM/PM',
-  20: 'h:mm',
-  21: 'h:mm:ss',
-  22: 'm/d/yyyy h:mm',
-  37: '#,##0 ;(#,##0)',
-  38: '#,##0 ;[Red](#,##0)',
-  39: '#,##0.00;(#,##0.00)',
-  40: '#,##0.00;[Red](#,##0.00)',
-  45: 'mm:ss',
-  46: '[h]:mm:ss',
-  47: 'mmss.0',
-  48: '##0.0E+0',
-  49: '@',
-};
-
 function splitSections(format: string): string[] {
   const out: string[] = [];
   let cur = '';
@@ -121,12 +90,6 @@ const COLORS: Record<string, string> = {
   white: '#FFFFFF',
   yellow: '#FFFF00',
 };
-
-function sectionFor(value: number, sections: string[]): string {
-  if (value < 0 && sections.length >= 2 && sections[1] !== '') return sections[1]!;
-  if (value === 0 && sections.length >= 3) return sections[2]!;
-  return sections[0]!;
-}
 
 export function isDateFormat(format: string | undefined): boolean {
   if (!format) return false;
@@ -203,14 +166,13 @@ export function formatValue(value: Scalar, format?: string): DisplayValue {
   if (!format || /^general$/i.test(format.trim())) {
     return { text: formatGeneral(value), kind: 'number' };
   }
-  const sections = splitSections(format);
-  const section = sectionFor(value, sections);
+  const { section, autoMinus } = pickSection(value, format);
   const colorMatch = /\[(black|blue|cyan|green|magenta|red|white|yellow)\]/i.exec(section);
   const color = colorMatch ? COLORS[colorMatch[1]!.toLowerCase()] : undefined;
   let text: string;
   try {
     const fraction = /\?\/|#\/|\/[?#\d]/.test(unquoted(section))
-      ? formatFraction(sections.length > 1 && value < 0 ? -value : value, section)
+      ? formatFraction(autoMinus ? value : -value, section)
       : undefined;
     text = fraction ?? formatNumber(value, format);
   } catch {

@@ -47,6 +47,18 @@ function readSharedStrings(pkg: OpcPackage, workbookPart: string): string[] {
   return findChildren(pkg.readXml(part).root, X, 'si').map(stringItemText);
 }
 
+/** An ISO 8601 date (`t="d"` cells) as a 1900-system serial number. */
+function isoToSerial(text: string): number | undefined {
+  const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d(?:\.\d+)?))?)?/.exec(text.trim());
+  if (!m) return undefined;
+  const [y, mo, d, h = '0', mi = '0', s = '0'] = m.slice(1) as string[];
+  const ms =
+    Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi)) + Number(s) * 1000;
+  const serial = ms / 86_400_000 + 25_569;
+  // Excel counts a 29 Feb 1900 that never was, so earlier dates sit one lower.
+  return serial < 61 ? serial - 1 : serial;
+}
+
 function cellValue(c: XmlElement, sharedStrings: string[]): CellValue {
   const type = getAttribute(c, 't') ?? 'n';
   if (type === 'inlineStr') {
@@ -59,8 +71,9 @@ function cellValue(c: XmlElement, sharedStrings: string[]): CellValue {
   switch (type) {
     case 's':
       return sharedStrings[Number(text)] ?? '';
-    case 'str':
     case 'd':
+      return isoToSerial(text) ?? decodeExcelString(text);
+    case 'str':
       return decodeExcelString(text);
     case 'b':
       return text.trim() === '1' || text.trim() === 'true';
@@ -304,5 +317,7 @@ export function readXlsx(input: Uint8Array | OpcPackage): XlsxWorkbook {
   const wbView = bookViews && findChild(bookViews, X, 'workbookView');
   const active = wbView && getAttribute(wbView, 'activeTab');
   if (active !== undefined) out.activeSheet = Number(active);
+  const pr = findChild(workbook, X, 'workbookPr');
+  if (pr && flag(pr, 'date1904')) out.date1904 = true;
   return out;
 }

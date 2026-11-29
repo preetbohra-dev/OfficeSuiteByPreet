@@ -4,6 +4,7 @@ export * from './ast';
 export { tokenize, type Token } from './lexer';
 export { parse, FormulaParseError } from './parser';
 export { formatFormula } from './format';
+export { fromFileFormula, toFileFormula } from './fileFormula';
 export * from './references';
 export {
   compareScalars,
@@ -14,7 +15,7 @@ export {
   toText,
 } from './coerce';
 export * from './dates';
-export { formatNumber, formatText } from './numfmt';
+export { formatNumber, formatText, pickSection } from './numfmt';
 export { parseCriteria } from './criteria';
 export { binaryScalar } from './operators';
 export * from './values';

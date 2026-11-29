@@ -12,7 +12,7 @@ import { writeXlsx } from './writer';
 const X = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-function xlsxOf(sheets: Record<string, string>, sst: string): Uint8Array {
+function xlsxOf(sheets: Record<string, string>, sst: string, workbookPr = ''): Uint8Array {
   const names = Object.keys(sheets);
   const files: Record<string, string> = {
     '[Content_Types].xml': contentTypes({
@@ -23,7 +23,7 @@ function xlsxOf(sheets: Record<string, string>, sst: string): Uint8Array {
       ),
     }),
     '_rels/.rels': rels([['rId1', R_TYPE + 'officeDocument', 'xl/workbook.xml']]),
-    'xl/workbook.xml': `${XML_DECL}<workbook xmlns="${X}" xmlns:r="${RNS}"><sheets>${names
+    'xl/workbook.xml': `${XML_DECL}<workbook xmlns="${X}" xmlns:r="${RNS}">${workbookPr}<sheets>${names
       .map(
         (n, i) =>
           `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"${i === 1 ? ' state="hidden"' : ''}/>`,
@@ -201,5 +201,42 @@ describe('writeXlsx', () => {
       }),
     ).toThrow(/Duplicate/);
     expect(() => writeXlsx({ sheets: [] })).toThrow(OoxmlError);
+  });
+});
+
+describe('xlsx dates and dynamic arrays', () => {
+  it('reads t="d" ISO dates as serial numbers and notes the 1904 date system', () => {
+    const wb = readXlsx(
+      xlsxOf(
+        {
+          S: '<row r="1"><c r="A1" t="d"><v>2023-03-15T18:00:00</v></c><c r="B1" t="d"><v>1900-01-01</v></c><c r="C1" t="d"><v>soon</v></c></row>',
+        },
+        '',
+        '<workbookPr date1904="1"/>',
+      ),
+    );
+    expect(wb.sheets[0]!.cells.map((c) => c.value)).toEqual([45000.75, 1, 'soon']);
+    expect(wb.date1904).toBe(true);
+    expect(readXlsx(xlsxOf({ S: '' }, '')).date1904).toBeUndefined();
+  });
+
+  it('writes spilling formulas as dynamic arrays with their metadata', () => {
+    const pkg = OpcPackage.open(
+      writeXlsx({
+        sheets: [
+          { name: 'S', rows: [[{ formula: 'SEQUENCE(2)', value: 1, spill: 'A1:A2' }], [2]] },
+        ],
+      }),
+    );
+    const sheet = new TextDecoder().decode(pkg.readPart('/xl/worksheets/sheet1.xml'));
+    expect(sheet).toContain(
+      '<c r="A1" cm="1"><f t="array" ref="A1:A2">SEQUENCE(2)</f><v>1</v></c>',
+    );
+    expect(pkg.getContentType('/xl/metadata.xml')).toBe(CT.xlsxSheetMetadata);
+    expect(pkg.findRelatedPart('/xl/workbook.xml', REL.sheetMetadata)).toBe('/xl/metadata.xml');
+    const plain = OpcPackage.open(
+      writeXlsx({ sheets: [{ name: 'S', rows: [[{ formula: 'A2' }]] }] }),
+    );
+    expect(plain.hasPart('/xl/metadata.xml')).toBe(false);
   });
 });

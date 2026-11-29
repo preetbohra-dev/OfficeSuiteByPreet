@@ -6,6 +6,7 @@ import {
   cellRange,
   formatRange,
   inRange,
+  intersection,
   isFullCols,
   isFullRows,
   parseRange,
@@ -910,21 +911,30 @@ export class SheetController {
     let min = Infinity;
     let max = -Infinity;
     const seen = new Set<number>();
+    const visit = (row: number, col: number) => {
+      const k = row * MAX_COLS + col;
+      if (seen.has(k)) return;
+      seen.add(k);
+      const v = this.doc.getValue(sheet, row, col);
+      if (v === null || v === '') return;
+      count++;
+      if (typeof v === 'number' && !isError(v)) {
+        numericCount++;
+        sum += v;
+        min = Math.min(min, v);
+        max = Math.max(max, v);
+      }
+    };
+    const spills = this.doc.engine.getSpills(sheet.name);
     for (const r of this.sel.ranges) {
-      forEachIn(sheet.cells, r, (row, col) => {
-        const k = row * MAX_COLS + col;
-        if (seen.has(k)) return;
-        seen.add(k);
-        const v = this.doc.getValue(sheet, row, col);
-        if (v === null || v === '') return;
-        count++;
-        if (typeof v === 'number' && !isError(v)) {
-          numericCount++;
-          sum += v;
-          min = Math.min(min, v);
-          max = Math.max(max, v);
-        }
-      });
+      forEachIn(sheet.cells, r, visit);
+      // Spilled values have no input, so they are not in sheet.cells.
+      for (const s of spills) {
+        const i = intersection(r, s);
+        if (!i) continue;
+        for (let row = i.top; row <= i.bottom; row++)
+          for (let col = i.left; col <= i.right; col++) visit(row, col);
+      }
     }
     return numericCount
       ? { count, numericCount, sum, average: sum / numericCount, min, max }

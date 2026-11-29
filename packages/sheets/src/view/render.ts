@@ -1,12 +1,5 @@
 import { columnToLetters } from '@workdeck/formula';
-import {
-  cellKey,
-  inRange,
-  isFullCols,
-  isFullRows,
-  rangesIntersect,
-  type CellRange,
-} from '../model/address';
+import { inRange, isFullCols, isFullRows, rangesIntersect, type CellRange } from '../model/address';
 import { ConditionalEvaluator } from '../model/conditional';
 import type { SpreadsheetDocument } from '../model/document';
 import type { RefToken } from '../model/formulaText';
@@ -290,7 +283,7 @@ function drawCells(
   const hasCond = sheet.condFormats.length > 0;
   const collect = (row: number, col: number, rect: Rect, merge?: CellRange) => {
     const style0 = doc.getStyle(sheet, row, col);
-    const hasContent = sheet.cells.has(cellKey(row, col));
+    const hasContent = !doc.isBlank(sheet, row, col);
     const c = hasCond && hasContent ? cond.styleAt(row, col) : undefined;
     const style = c
       ? {
@@ -351,7 +344,7 @@ function drawCells(
 
   // Text.
   const occupied = (row: number, col: number) =>
-    sheet.cells.has(cellKey(row, col)) || !!inMerge(row, col);
+    !doc.isBlank(sheet, row, col) || !!inMerge(row, col);
   for (const c of cells) {
     if (!c.text) continue;
     drawText(ctx, st, colors, c, occupied, xs, cols);
@@ -567,6 +560,18 @@ function drawOverlays(ctx: CanvasRenderingContext2D, st: RenderState, colors: Gr
         ctx.fillRect(hx - 3, hy - 3, 6, 6);
       }
     }
+  }
+  // Outline the whole spill range when the active cell is (or is spilled from) an array formula.
+  const anchor =
+    st.doc.engine.getSpillAnchor(sheet.name, st.active.row, st.active.col) ?? st.active;
+  const spill = st.doc.engine.source.getSpill?.(sheet.name, anchor.row, anchor.col);
+  if (spill) {
+    const r = rect(spill);
+    ctx.save();
+    setLine(ctx, scale, 1, colors.accent);
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    ctx.restore();
   }
   if (st.copySource) {
     const r = rect(st.copySource);

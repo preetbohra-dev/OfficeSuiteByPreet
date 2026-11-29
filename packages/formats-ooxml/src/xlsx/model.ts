@@ -5,7 +5,7 @@ export interface CellError {
   error: string;
 }
 
-/** A cell value. Dates are stored as serial numbers (or ISO strings for `t="d"` cells). */
+/** A cell value. Dates are serial numbers; `t="d"` cells are converted to 1900-system serials. */
 export type CellValue = number | string | boolean | CellError | null;
 
 export interface XlsxCell {
@@ -184,6 +184,8 @@ export interface XlsxWorkbook {
   definedNames: XlsxDefinedName[];
   /** Index of the sheet shown when the file opens. */
   activeSheet?: number;
+  /** Serial numbers count days from 1904-01-01 (old Mac Excel) instead of 1900. */
+  date1904?: boolean;
 }
 
 /** Looks up a cell by A1 reference. */

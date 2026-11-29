@@ -17,6 +17,8 @@ export interface FnContext {
   col: number;
   now(): Date;
   random(): number;
+  /** Told about references built at run time (OFFSET, INDIRECT, A1#) so they become dependencies. */
+  onReference?(ref: RangeRef): void;
 }
 
 /** Reads a range's values, clipping whole rows/columns to the sheet's used area. */

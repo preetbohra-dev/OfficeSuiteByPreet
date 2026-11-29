@@ -249,8 +249,9 @@ export class SpreadsheetDocument {
     return editTextFor(input, this.getStyle(sheet, row, col).numFmt);
   }
 
+  /** No input and no value spilled from an array formula. */
   isBlank(sheet: Sheet, row: number, col: number): boolean {
-    return !sheet.cells.has(cellKey(row, col));
+    return !sheet.cells.has(cellKey(row, col)) && !this.engine.getSpillAnchor(sheet.name, row, col);
   }
 
   /** Smallest range containing every non-empty cell, or undefined for an empty sheet. */

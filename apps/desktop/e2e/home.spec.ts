@@ -87,6 +87,48 @@ test('Delete clears the cells selected with the mouse', async () => {
   await expect(bar).toHaveValue('');
 });
 
+test('an array formula spills, is blocked by a typed value, and saves as a dynamic array', async () => {
+  const target = join(userData, 'Spill.xlsx');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const home = await app.firstWindow();
+  const [book] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank workbook/ }).click(),
+  ]);
+  const nameBox = book.getByLabel('Name Box');
+  const go = async (ref: string) => {
+    await nameBox.fill(ref);
+    await nameBox.press('Enter');
+  };
+  await go('A1');
+  await book.keyboard.type('=SEQUENCE(3)');
+  await book.keyboard.press('Enter');
+  await go('A1:A3');
+  await expect(book.getByText('Sum: 6')).toBeVisible();
+
+  // A value typed into the spill area blocks it: #SPILL! plus the text, nothing to sum.
+  await go('A2');
+  await book.keyboard.type('x');
+  await book.keyboard.press('Enter');
+  await go('A1:A3');
+  await expect(book.getByText('Count: 2')).toBeVisible();
+  await expect(book.getByText(/Sum:/)).toHaveCount(0);
+
+  // Clearing it lets the formula spill again.
+  await go('A2');
+  await book.keyboard.press('Delete');
+  await go('A1:A3');
+  await expect(book.getByText('Sum: 6')).toBeVisible();
+
+  await book.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => existsSync(target)).toBe(true);
+  // Zip entry names are stored uncompressed, so the dynamic-array metadata part is findable.
+  expect(readFileSync(target).includes('xl/metadata.xml')).toBe(true);
+});
+
 test('a file passed on the command line opens and joins the recent list', async () => {
   const file = join(userData, 'Quarterly Report.csv');
   writeFileSync(file, ['Region,Total', 'North,42', ''].join('\n'));

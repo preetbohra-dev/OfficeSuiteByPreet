@@ -46,7 +46,7 @@ describe('FunctionRegistry', () => {
       .list()
       .filter((d) => d.volatile)
       .map((d) => d.name);
-    expect(volatile.sort()).toEqual(['NOW', 'RAND', 'RANDBETWEEN', 'TODAY']);
+    expect(volatile.sort()).toEqual(['INDIRECT', 'NOW', 'OFFSET', 'RAND', 'RANDBETWEEN', 'TODAY']);
   });
 
   it('supports aliases and rejects unknown targets', () => {

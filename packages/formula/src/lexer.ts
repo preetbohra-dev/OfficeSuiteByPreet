@@ -159,6 +159,13 @@ export function tokenize(src: string): Token[] {
 
     if (ch === '#') {
       const e = readError(src, pos);
+      const prev = tokens.at(-1);
+      if (!e && prev?.type === 'ref' && prev.node.type === 'ref') {
+        // Spill range operator: A1# is the whole array spilled from A1.
+        tokens.push({ type: 'op', pos, op: '#' });
+        pos++;
+        continue;
+      }
       if (!e) throw new FormulaParseError('Unknown error literal', pos);
       tokens.push({ type: 'error', pos, code: e.code });
       pos = e.end;
