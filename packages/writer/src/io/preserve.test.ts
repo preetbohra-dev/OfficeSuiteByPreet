@@ -170,3 +170,44 @@ describe('saving content controls and page breaks', () => {
     ]);
   });
 });
+
+describe('headers and footers', () => {
+  const LOGO_HEADER = `<?xml version="1.0" encoding="UTF-8"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:drawing/><w:t>ACME</w:t></w:r></w:p></w:hdr>`;
+
+  function withLogoHeader(): Uint8Array {
+    const pkg = OpcPackage.open(writeDocx({ blocks: [paragraph('Body')], header: { text: 'x' } }));
+    pkg.writePart('/word/header1.xml', LOGO_HEADER);
+    return pkg.save();
+  }
+
+  it('loads them as document attributes and leaves an unedited one untouched', () => {
+    const loaded = docxToDoc(withLogoHeader());
+    expect(loaded.doc.attrs.header).toEqual({ text: 'ACME', complex: true });
+    const saved = docToDocx(loaded.doc, {}, loaded.original);
+    expect(text(saved, '/word/header1.xml')).toBe(LOGO_HEADER);
+  });
+
+  it('writes an edited header as a new part and the document points at it', () => {
+    const loaded = docxToDoc(withLogoHeader());
+    const doc = loaded.doc.type.create(
+      { ...loaded.doc.attrs, header: { text: 'New title', align: 'center' } },
+      loaded.doc.content,
+    );
+    expect(readDocx(docToDocx(doc, {}, loaded.original)).header).toEqual({
+      text: 'New title',
+      align: 'center',
+    });
+  });
+
+  it('gives a new document a footer with page numbers', () => {
+    const fresh = docxToDoc(writeDocx({ blocks: [paragraph('Body')] })).doc;
+    const doc = fresh.type.create(
+      { ...fresh.attrs, footer: { text: 'Page {PAGE} of {NUMPAGES}', align: 'center' } },
+      fresh.content,
+    );
+    expect(readDocx(docToDocx(doc, {})).footer).toEqual({
+      text: 'Page {PAGE} of {NUMPAGES}',
+      align: 'center',
+    });
+  });
+});

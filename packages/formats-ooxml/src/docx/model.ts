@@ -1,3 +1,4 @@
+import type { DocxHeaderFooter } from './header-footer';
 import type { CoreProperties } from '../core-properties';
 
 /** Direct run formatting. Unset means "inherit from the style". */
@@ -145,6 +146,9 @@ export interface DocxDocument {
   coreProperties: CoreProperties;
   /** The body's final `w:sectPr`, when present. */
   section?: DocxSection;
+  /** The final section's default header and footer. */
+  header?: DocxHeaderFooter;
+  footer?: DocxHeaderFooter;
 }
 
 /** Builds a run from plain text; `\t` becomes a tab, `\n` a line break and `\f` a page break. */

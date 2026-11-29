@@ -386,3 +386,40 @@
     min-height: 0 !important;
   }
 }
+
+/* ---------- Header & footer ---------- */
+
+.wd-writer-hf {
+  position: absolute;
+  color: #595959;
+  font-family: Calibri, Carlito, 'Segoe UI', sans-serif;
+  font-size: 11pt;
+  line-height: 1.2;
+  white-space: pre-wrap;
+}
+
+.wd-writer-hf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+}
+
+.wd-writer-hf-field textarea {
+  font: inherit;
+  resize: vertical;
+}
+
+.wd-writer-hf-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.wd-writer-hf-note {
+  margin: 0;
+  color: var(--wd-text-muted);
+}

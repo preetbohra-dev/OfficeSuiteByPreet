@@ -21,6 +21,22 @@ export interface PageAttrs {
   marginLeft: number;
 }
 
+/**
+ * A page header or footer: plain text, one line per paragraph, with `{PAGE}` and `{NUMPAGES}`
+ * for page numbers. `complex` means the original had pictures, tables or other fields that
+ * this text doesn't hold; it is kept as-is unless edited.
+ */
+export interface HeaderFooter {
+  text: string;
+  align?: 'left' | 'center' | 'right';
+  complex?: boolean;
+}
+
+/** Header/footer text for one page, with page-number fields filled in. */
+export function fillPageFields(text: string, page: number, pages: number): string {
+  return text.replaceAll('{PAGE}', String(page)).replaceAll('{NUMPAGES}', String(pages));
+}
+
 export const LETTER = { width: 612, height: 792 };
 export const A4 = { width: 595.28, height: 841.89 };
 
@@ -214,7 +230,11 @@ table.table = { ...table.table, attrs: { ...table.table!.attrs, src: { default: 
 const nodes: Record<string, NodeSpec> = {
   doc: {
     content: 'block+',
-    attrs: Object.fromEntries(Object.entries(DEFAULT_PAGE).map(([k, v]) => [k, { default: v }])),
+    attrs: {
+      ...Object.fromEntries(Object.entries(DEFAULT_PAGE).map(([k, v]) => [k, { default: v }])),
+      header: { default: null },
+      footer: { default: null },
+    },
   },
   paragraph,
   bullet_list: {

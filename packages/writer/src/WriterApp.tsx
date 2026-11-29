@@ -21,6 +21,7 @@ import { EditorView } from 'prosemirror-view';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { insertImage, insertTable, markAttr, setLink } from './commands';
 import { FindPanel } from './components/FindPanel';
+import { HeaderFooterDialog } from './components/HeaderFooterDialog';
 import { createEditorState } from './editor';
 import type { EditorFile, EditorHost } from './host';
 import {
@@ -35,7 +36,7 @@ import { createMeasurer } from './layout/measurer';
 import { PAGE_GAP_PX, PX_PER_PT, type PageMetrics } from './layout/pagination';
 import { buildRegistry, run, type WriterCtx } from './registry';
 import { writerRibbon } from './ribbon';
-import { schema, type PageAttrs } from './schema';
+import { fillPageFields, schema, type HeaderFooter, type PageAttrs } from './schema';
 import { countWords } from './wordcount';
 
 const APP_NAME = 'Workdeck Writer';
@@ -87,6 +88,9 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
   const [backstage, setBackstage] = useState<string | null>(null);
   const [find, setFind] = useState<'find' | 'replace' | null>(null);
   const [wordCountOpen, setWordCountOpen] = useState(false);
+  const [headerFooterOpen, setHeaderFooterOpen] = useState<
+    'header' | 'footer' | 'pageNumber' | null
+  >(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   const [tableDialog, setTableDialog] = useState({ open: false, rows: 2, cols: 3 });
@@ -189,7 +193,8 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
     [view, format, coreProperties, markDirty, initial],
   );
 
-  const page = (editorState?.doc.attrs ?? schema.topNodeType.create().attrs) as PageAttrs;
+  const docAttrs = editorState?.doc.attrs ?? schema.topNodeType.create().attrs;
+  const page = docAttrs as PageAttrs;
   const contentWidth = page.pageWidth - page.marginLeft - page.marginRight;
 
   const ctx = useMemo<WriterCtx>(
@@ -201,6 +206,7 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       openPalette: () => setPaletteOpen(true),
       openFind: (mode) => setFind(mode),
       openWordCount: () => setWordCountOpen(true),
+      openHeaderFooter: (focus) => setHeaderFooterOpen(focus),
       openLink: () => {
         const href = view ? markAttr(view.state, schema.marks.link!, 'href') : undefined;
         setLinkUrl(typeof href === 'string' ? href : 'https://');
@@ -390,7 +396,27 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
                       key={i}
                       className="wd-writer-page"
                       style={{ top: i * (pageHeightPx + PAGE_GAP_PX), height: pageHeightPx }}
-                    />
+                    >
+                      {(['header', 'footer'] as const).map((kind) => {
+                        const value = docAttrs[kind] as HeaderFooter | null;
+                        if (!value) return null;
+                        return (
+                          <div
+                            key={kind}
+                            className={`wd-writer-hf wd-writer-hf--${kind}`}
+                            style={{
+                              left: page.marginLeft * PX_PER_PT,
+                              right: page.marginRight * PX_PER_PT,
+                              // Word's default header/footer distance: half an inch from the edge.
+                              [kind === 'header' ? 'top' : 'bottom']: 36 * PX_PER_PT,
+                              textAlign: value.align ?? 'left',
+                            }}
+                          >
+                            {fillPageFields(value.text, i + 1, metrics.pageCount)}
+                          </div>
+                        );
+                      })}
+                    </div>
                   ))}
                 </div>
                 <div
@@ -448,6 +474,22 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
           }}
         />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        <HeaderFooterDialog
+          open={headerFooterOpen}
+          header={docAttrs.header as HeaderFooter | null}
+          footer={docAttrs.footer as HeaderFooter | null}
+          onClose={() => {
+            setHeaderFooterOpen(null);
+            view?.focus();
+          }}
+          onApply={(header, footer) => {
+            if (view) {
+              view.dispatch(
+                view.state.tr.setDocAttribute('header', header).setDocAttribute('footer', footer),
+              );
+            }
+          }}
+        />
         <Dialog
           open={wordCountOpen}
           title="Word Count"

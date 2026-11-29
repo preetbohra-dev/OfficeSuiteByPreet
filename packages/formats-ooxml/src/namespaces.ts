@@ -59,6 +59,8 @@ export const REL = {
   slideMaster: R + 'slideMaster',
   hyperlink: R + 'hyperlink',
   numbering: R + 'numbering',
+  header: R + 'header',
+  footer: R + 'footer',
   image: R + 'image',
 } as const;
 
@@ -83,6 +85,8 @@ export const CT = {
   docxMain: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml',
   docxStyles: 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml',
   docxNumbering: 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml',
+  docxHeader: 'application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml',
+  docxFooter: 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml',
   xlsxMain: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml',
   xlsxWorksheet: 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml',
   xlsxSharedStrings:

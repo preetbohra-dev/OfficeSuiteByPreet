@@ -53,6 +53,7 @@ export interface WriterCtx {
   openPalette(): void;
   openFind(mode: 'find' | 'replace'): void;
   openWordCount(): void;
+  openHeaderFooter(focus: 'header' | 'footer' | 'pageNumber'): void;
   openLink(): void;
   pickPicture(): void;
   openTableDialog(): void;
@@ -218,6 +219,24 @@ export function buildRegistry(): CommandRegistry<WriterCtx> {
       shortcut: 'Mod+K',
       keywords: ['hyperlink', 'url'],
       run: (ctx) => ctx.openLink(),
+    },
+    {
+      id: 'insert.header',
+      label: 'Header',
+      keywords: ['page header', 'top of page'],
+      run: (ctx) => ctx.openHeaderFooter('header'),
+    },
+    {
+      id: 'insert.footer',
+      label: 'Footer',
+      keywords: ['page footer', 'bottom of page'],
+      run: (ctx) => ctx.openHeaderFooter('footer'),
+    },
+    {
+      id: 'insert.pageNumber',
+      label: 'Page Number',
+      keywords: ['page numbers', 'numbering pages'],
+      run: (ctx) => ctx.openHeaderFooter('pageNumber'),
     },
     {
       id: 'review.wordCount',
