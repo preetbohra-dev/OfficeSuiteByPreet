@@ -16,7 +16,7 @@ Status: planning. See [docs/PLAN.md](docs/PLAN.md) for the product and engineeri
 
 ## Download
 
-Releases will be published on the [GitHub releases page](https://github.com/preetbohra-dev/OfficeSuiteByPreet/releases). There is no release yet.
+Download the latest installer from the [GitHub releases page](https://github.com/preetbohra-dev/OfficeSuiteByPreet/releases): the `.exe` for Windows, the `.dmg` for macOS.
 
 Workdeck releases are not code-signed, so your system warns you the first time you open the app:
 
