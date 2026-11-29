@@ -31,6 +31,8 @@ export class OdfStyles {
   readonly lists = new Map<string, XmlElement>();
   readonly pageLayouts = new Map<string, XmlElement>();
   readonly dataStyles = new Map<string, XmlElement>();
+  /** `draw:gradient` definitions by name (presentations and drawings). */
+  readonly gradients = new Map<string, XmlElement>();
   readonly masterPages: XmlElement[] = [];
 
   constructor(pkg: OdfPackage) {
@@ -57,7 +59,10 @@ export class OdfStyles {
     for (const node of root ? childElements(root) : []) {
       const local = localName(node.name);
       const name = attr(node, ODF.style, 'name');
-      if (local === 'default-style') {
+      if (local === 'gradient') {
+        const gradientName = attr(node, ODF.draw, 'name');
+        if (gradientName) this.gradients.set(gradientName, node);
+      } else if (local === 'default-style') {
         const family = attr(node, ODF.style, 'family');
         if (family) this.defaults.set(family, node);
       } else if (local === 'style' && name) {

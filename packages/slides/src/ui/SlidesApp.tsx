@@ -202,9 +202,12 @@ export function SlidesApp({ file, host }: SlidesAppProps) {
       ...BACKSTAGE_DEFAULTS.saveAs,
       content: (
         <div className="wd-stack">
-          <p>Save a copy as a PowerPoint presentation.</p>
-          <Button variant="primary" onClick={() => void ctl.save(true)}>
+          <p>Save a copy as a PowerPoint or OpenDocument presentation.</p>
+          <Button variant="primary" onClick={() => void ctl.save(true, 'pptx')}>
             Save As PowerPoint (.pptx)…
+          </Button>
+          <Button onClick={() => void ctl.save(true, 'odp')}>
+            Save As OpenDocument Presentation (.odp)…
           </Button>
         </div>
       ),
