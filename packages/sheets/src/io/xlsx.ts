@@ -131,7 +131,8 @@ function condStyleIn(f: XlsxCellFormat | undefined): CondStyle {
 function condStyleOut(s: CondStyle): XlsxCellFormat {
   const f: XlsxCellFormat = {};
   if (s.fill) f.fill = s.fill;
-  if (s.color || s.bold) f.font = { ...(s.color ? { color: s.color } : {}), ...(s.bold ? { bold: true } : {}) };
+  if (s.color || s.bold)
+    f.font = { ...(s.color ? { color: s.color } : {}), ...(s.bold ? { bold: true } : {}) };
   return f;
 }
 
@@ -155,7 +156,9 @@ function unquoteFormula(f: string): string {
 }
 
 function quoteValue(v: string): string {
-  return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(v.trim()) ? v.trim() : `"${v.replace(/"/g, '""')}"`;
+  return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(v.trim())
+    ? v.trim()
+    : `"${v.replace(/"/g, '""')}"`;
 }
 
 // ---------- Reading ----------
@@ -218,7 +221,10 @@ export function readWorkbook(data: Uint8Array): SpreadsheetDocument {
       }
       const v = cell.value;
       if (v === null || v === '') continue;
-      sheet.cells.set(k, typeof v === 'object' ? v.error : typeof v === 'string' ? literalText(v) : v);
+      sheet.cells.set(
+        k,
+        typeof v === 'object' ? v.error : typeof v === 'string' ? literalText(v) : v,
+      );
     }
     for (const ref of xs.merges ?? []) {
       const r = parseRange(ref);
@@ -249,11 +255,18 @@ export function readWorkbook(data: Uint8Array): SpreadsheetDocument {
             ranges,
             type: 'cellIs',
             operator: op,
-            values: (values.length > 1 ? [values[0]!, values[1]!] : [values[0] ?? '']) as [string] | [string, string],
+            values: (values.length > 1 ? [values[0]!, values[1]!] : [values[0] ?? '']) as
+              [string] | [string, string],
             style: condStyleIn(rule.format),
           });
         } else if (rule.type === 'containsText') {
-          sheet.condFormats.push({ id, ranges, type: 'containsText', text: rule.text, style: condStyleIn(rule.format) });
+          sheet.condFormats.push({
+            id,
+            ranges,
+            type: 'containsText',
+            text: rule.text,
+            style: condStyleIn(rule.format),
+          });
         } else if (rule.type === 'duplicateValues' || rule.type === 'uniqueValues') {
           sheet.condFormats.push({
             id,
@@ -302,11 +315,19 @@ function condFormatsOut(sheet: Sheet): XlsxConditionalFormat[] {
           ],
         };
       case 'containsText':
-        return { sqref, rules: [{ type: 'containsText', text: rule.text, format: condStyleOut(rule.style) }] };
+        return {
+          sqref,
+          rules: [{ type: 'containsText', text: rule.text, format: condStyleOut(rule.style) }],
+        };
       case 'duplicate':
         return {
           sqref,
-          rules: [{ type: rule.unique ? 'uniqueValues' : 'duplicateValues', format: condStyleOut(rule.style) }],
+          rules: [
+            {
+              type: rule.unique ? 'uniqueValues' : 'duplicateValues',
+              format: condStyleOut(rule.style),
+            },
+          ],
         };
       case 'colorScale':
         return { sqref, rules: [{ type: 'colorScale', colors: [...rule.colors] }] };

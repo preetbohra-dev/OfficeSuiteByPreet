@@ -1,11 +1,20 @@
-import { MAX_COLS, MAX_ROWS, cellKey, keyCol, keyRow, type CellPos, type CellRange } from './address';
+import {
+  MAX_COLS,
+  MAX_ROWS,
+  cellKey,
+  keyCol,
+  keyRow,
+  type CellPos,
+  type CellRange,
+} from './address';
 import type { Sheet } from './sheet';
 
 /** Sorted indices of non-empty cells along one row or column. */
 function lineIndices(sheet: Sheet, fixed: number, vertical: boolean): number[] {
   const out: number[] = [];
   for (const k of sheet.cells.keys()) {
-    if (vertical ? keyCol(k) === fixed : keyRow(k) === fixed) out.push(vertical ? keyRow(k) : keyCol(k));
+    if (vertical ? keyCol(k) === fixed : keyRow(k) === fixed)
+      out.push(vertical ? keyRow(k) : keyCol(k));
   }
   return out.sort((a, b) => a - b);
 }
@@ -28,7 +37,8 @@ export function jumpToEdge(sheet: Sheet, pos: CellPos, dRow: number, dCol: numbe
     while (j >= 0 && j <= max && hidden(j)) j += dir;
     return j;
   };
-  const make = (i: number): CellPos => (vertical ? { row: i, col: pos.col } : { row: pos.row, col: i });
+  const make = (i: number): CellPos =>
+    vertical ? { row: i, col: pos.col } : { row: pos.row, col: i };
   let n = next(cur);
   if (n < 0 || n > max) return pos;
   if (has(cur) && has(n)) {

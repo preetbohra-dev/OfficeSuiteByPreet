@@ -135,7 +135,8 @@ function cellXml(ref: string, input: CellInput, strings: SharedStrings): XmlElem
 const argb = (c: XlsxColor) => 'FF' + c.replace('#', '').toUpperCase();
 
 function sheetViewXml(sheet: XlsxSheetInput, selected: boolean): XmlElement {
-  const freeze = sheet.freeze && (sheet.freeze.rows > 0 || sheet.freeze.cols > 0) ? sheet.freeze : undefined;
+  const freeze =
+    sheet.freeze && (sheet.freeze.rows > 0 || sheet.freeze.cols > 0) ? sheet.freeze : undefined;
   let pane: XmlElement | undefined;
   let activePane: string | undefined;
   if (freeze) {
@@ -318,7 +319,9 @@ function worksheetXml(
 }
 
 function quoteSheet(name: string): string {
-  return /^[A-Za-z_][\w.]*$/.test(name) && !parseCellRef(name) ? name : `'${name.replace(/'/g, "''")}'`;
+  return /^[A-Za-z_][\w.]*$/.test(name) && !parseCellRef(name)
+    ? name
+    : `'${name.replace(/'/g, "''")}'`;
 }
 
 /** Creates a new .xlsx package from sheets of values, formulas and formatting. */
@@ -350,7 +353,11 @@ export function createXlsxPackage(input: XlsxWriteInput): OpcPackage {
     );
   });
 
-  pkg.writeXml('/xl/styles.xml', createDocument(buildStyles(input.formats ?? [{}], dxfs)), CT.xlsxStyles);
+  pkg.writeXml(
+    '/xl/styles.xml',
+    createDocument(buildStyles(input.formats ?? [{}], dxfs)),
+    CT.xlsxStyles,
+  );
   pkg.addRelationship(book, REL.styles, '/xl/styles.xml');
   if (strings.items.length) {
     const sst = el(

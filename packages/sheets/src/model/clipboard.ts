@@ -51,7 +51,10 @@ export function copyRange(doc: SpreadsheetDocument, sheet: Sheet, range: CellRan
   const merges = sheet.merges
     .filter(
       (m) =>
-        m.top >= range.top && m.bottom <= range.bottom && m.left >= range.left && m.right <= range.right,
+        m.top >= range.top &&
+        m.bottom <= range.bottom &&
+        m.left >= range.left &&
+        m.right <= range.right,
     )
     .map((m) => ({
       top: m.top - range.top,
@@ -131,7 +134,12 @@ export function pasteClip(
 }
 
 /** Clears the source of a cut once it has been pasted somewhere else. */
-export function finishCut(doc: SpreadsheetDocument, clip: ClipData, dest: CellRange, destSheet: Sheet) {
+export function finishCut(
+  doc: SpreadsheetDocument,
+  clip: ClipData,
+  dest: CellRange,
+  destSheet: Sheet,
+) {
   if (!clip.cut || !clip.origin) return;
   const sheet = doc.sheetById(clip.origin.sheetId);
   if (!sheet) return;
@@ -161,11 +169,16 @@ function quoteTsv(text: string): string {
 }
 
 export function clipToTsv(clip: ClipData): string {
-  return clip.cells.map((line) => line.map((c) => quoteTsv(c.text)).join('\t')).join('\r\n') + '\r\n';
+  return (
+    clip.cells.map((line) => line.map((c) => quoteTsv(c.text)).join('\t')).join('\r\n') + '\r\n'
+  );
 }
 
 function escapeHtml(s: string): string {
-  return s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
+  return s.replace(
+    /[&<>"]/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!,
+  );
 }
 
 function cssFor(style: CellStyle | undefined): string {
@@ -272,7 +285,9 @@ function clipFromGrid(grid: string[][], styles?: (CellStyle | undefined)[][]): C
       const parsed = parseUserInput(text);
       // Formulas from other apps arrive as text; keep them as text.
       const input =
-        typeof parsed.input === 'string' && parsed.input.startsWith('=') ? literalText(text) : parsed.input;
+        typeof parsed.input === 'string' && parsed.input.startsWith('=')
+          ? literalText(text)
+          : parsed.input;
       const base = styles?.[r]?.[c];
       const style = parsed.impliedFormat ? { ...base, numFmt: parsed.impliedFormat } : base;
       return { input, value: input, text, style };
@@ -284,7 +299,8 @@ function clipFromGrid(grid: string[][], styles?: (CellStyle | undefined)[][]): C
 function styleFromCss(el: Element): CellStyle | undefined {
   const css = (el.getAttribute('style') ?? '').toLowerCase();
   const style: CellStyle = {};
-  const get = (prop: string) => new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(css)?.[1]?.trim();
+  const get = (prop: string) =>
+    new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(css)?.[1]?.trim();
   const weight = get('font-weight');
   if (weight === 'bold' || Number(weight) >= 600 || el.querySelector('b,strong')) style.bold = true;
   if (get('font-style') === 'italic' || el.querySelector('i,em')) style.italic = true;
@@ -311,7 +327,7 @@ export function clipFromHtml(html: string): ClipData | undefined {
     const st: (CellStyle | undefined)[] = [];
     for (const td of Array.from(tr.querySelectorAll('td,th'))) {
       const span = Math.max(1, Number(td.getAttribute('colspan')) || 1);
-      line.push((td.textContent ?? '').replace(/ /g, ' ').trim());
+      line.push((td.textContent ?? '').replace(/\u00a0/g, ' ').trim());
       st.push(styleFromCss(td));
       for (let i = 1; i < span; i++) {
         line.push('');

@@ -40,4 +40,29 @@ describe('SheetsApp keyboard', () => {
     fireEvent.keyDown(editor, { key: 'ArrowDown' });
     expect(formulaBar()).toBe('');
   });
+
+  it('Backspace clears a multi-cell selection, and Delete works with focus on the ribbon', () => {
+    render(<SheetsApp host={host()} />);
+    const editor = screen.getByLabelText('Cell editor');
+    editor.focus();
+    for (const text of ['1', '2']) {
+      fireEvent.input(editor, { target: { value: text } });
+      fireEvent.keyDown(editor, { key: 'Enter' });
+    }
+    fireEvent.keyDown(editor, { key: 'ArrowUp' });
+    fireEvent.keyDown(editor, { key: 'ArrowUp', shiftKey: true });
+    fireEvent.keyDown(editor, { key: 'Backspace' });
+    expect(formulaBar()).toBe('');
+
+    // Collapse the selection (Enter inside a range moves within it, like Excel).
+    fireEvent.keyDown(editor, { key: 'ArrowDown' });
+    fireEvent.input(editor, { target: { value: '3' } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    fireEvent.keyDown(editor, { key: 'ArrowUp' });
+    expect(formulaBar()).toBe('3');
+    const ribbonTab = screen.getByRole('tab', { name: /^Home$/ });
+    ribbonTab.focus();
+    fireEvent.keyDown(ribbonTab, { key: 'Delete' });
+    expect(formulaBar()).toBe('');
+  });
 });

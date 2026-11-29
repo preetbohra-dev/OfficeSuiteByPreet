@@ -91,8 +91,7 @@ function applyTint(hex: string, tint: number): string {
   if (max !== min) {
     const d = max - min;
     s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    h =
-      max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
     h /= 6;
   }
   l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
@@ -157,7 +156,20 @@ export function readThemeColors(theme: XmlElement | undefined): string[] {
     const sys = findChild(e, A, 'sysClr');
     return sys ? getAttribute(sys, 'lastClr') : undefined;
   };
-  const order = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
+  const order = [
+    'lt1',
+    'dk1',
+    'lt2',
+    'dk2',
+    'accent1',
+    'accent2',
+    'accent3',
+    'accent4',
+    'accent5',
+    'accent6',
+    'hlink',
+    'folHlink',
+  ];
   return order.map((n, i) => get(n)?.toUpperCase() ?? DEFAULT_THEME_COLORS[i]!);
 }
 
@@ -191,7 +203,9 @@ function readFill(f: XmlElement, theme: string[]): XlsxColor | undefined {
       // A dxf fill may omit patternType and still carry a bgColor.
       if (type) return undefined;
     }
-    return readColor(findChild(p, X, 'fgColor'), theme) ?? readColor(findChild(p, X, 'bgColor'), theme);
+    return (
+      readColor(findChild(p, X, 'fgColor'), theme) ?? readColor(findChild(p, X, 'bgColor'), theme)
+    );
   }
   const g = findChild(f, X, 'gradientFill');
   if (g) {
@@ -204,7 +218,13 @@ function readFill(f: XmlElement, theme: string[]): XlsxColor | undefined {
 function readBorder(b: XmlElement, theme: string[]): XlsxBorder {
   const out: XlsxBorder = {};
   for (const side of ['left', 'right', 'top', 'bottom'] as const) {
-    const e = findChild(b, X, side) ?? (side === 'left' ? findChild(b, X, 'start') : side === 'right' ? findChild(b, X, 'end') : undefined);
+    const e =
+      findChild(b, X, side) ??
+      (side === 'left'
+        ? findChild(b, X, 'start')
+        : side === 'right'
+          ? findChild(b, X, 'end')
+          : undefined);
     const style = e && getAttribute(e, 'style');
     if (!e || !style || style === 'none') continue;
     const s: XlsxBorderSide = { style: style as XlsxBorderStyle };
@@ -288,7 +308,10 @@ export function readStyles(root: XmlElement | undefined, theme: string[]): Parse
     const fill = findChild(d, X, 'fill');
     if (fill) {
       const p = fill && findChild(fill, X, 'patternFill');
-      const c = p && (readColor(findChild(p, X, 'bgColor'), theme) ?? readColor(findChild(p, X, 'fgColor'), theme));
+      const c =
+        p &&
+        (readColor(findChild(p, X, 'bgColor'), theme) ??
+          readColor(findChild(p, X, 'fgColor'), theme));
       if (c) out.fill = c;
     }
     const nfe = findChild(d, X, 'numFmt');
@@ -343,7 +366,11 @@ function borderXml(b: XlsxBorder | undefined): XmlElement {
   const side = (name: keyof XlsxBorder) => {
     const s = b?.[name];
     if (!s) return el(name);
-    return el(name, { style: s.style }, el('color', s.color ? { rgb: argb(s.color) } : { indexed: 64 }));
+    return el(
+      name,
+      { style: s.style },
+      el('color', s.color ? { rgb: argb(s.color) } : { indexed: 64 }),
+    );
   };
   return el('border', {}, side('left'), side('right'), side('top'), side('bottom'), el('diagonal'));
 }
@@ -366,7 +393,9 @@ function alignmentXml(a: XlsxAlignment | undefined): XmlElement | undefined {
 export function buildStyles(formats: XlsxCellFormat[], dxfs: XlsxCellFormat[] = []): XmlElement {
   const list = formats.length ? formats : [{}];
   const numFmtIds = new Map<string, number>();
-  const builtinByCode = new Map(Object.entries(BUILTIN_NUM_FMTS).map(([id, code]) => [code, Number(id)]));
+  const builtinByCode = new Map(
+    Object.entries(BUILTIN_NUM_FMTS).map(([id, code]) => [code, Number(id)]),
+  );
   const customFmts: XmlElement[] = [];
   const numFmtId = (code: string | undefined): number => {
     if (!code || code === 'General') return 0;
@@ -399,11 +428,14 @@ export function buildStyles(formats: XlsxCellFormat[], dxfs: XlsxCellFormat[] = 
   const borderKeys: string[] = [JSON.stringify({})];
   const borderEls: XmlElement[] = [borderXml(undefined)];
   const xfs = list.map((f) => {
-    const fontId = f.font ? intern(fontKeys, fontEls, JSON.stringify(f.font), () => fontXml(f.font!)) : 0;
-    const fillId = f.fill ? intern(fillKeys, fillEls, f.fill, () => fillXml(f.fill)) : 0;
-    const borderId = f.border && Object.keys(f.border).length
-      ? intern(borderKeys, borderEls, JSON.stringify(f.border), () => borderXml(f.border))
+    const fontId = f.font
+      ? intern(fontKeys, fontEls, JSON.stringify(f.font), () => fontXml(f.font!))
       : 0;
+    const fillId = f.fill ? intern(fillKeys, fillEls, f.fill, () => fillXml(f.fill)) : 0;
+    const borderId =
+      f.border && Object.keys(f.border).length
+        ? intern(borderKeys, borderEls, JSON.stringify(f.border), () => borderXml(f.border))
+        : 0;
     const nf = numFmtId(f.numFmt);
     const alignment = alignmentXml(f.alignment);
     return el(

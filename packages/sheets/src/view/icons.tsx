@@ -23,7 +23,16 @@ function svg(children: ReactNode, fill = false): ReactNode {
 }
 
 const text = (t: string, size = 11) => (
-  <text x="10" y="14" textAnchor="middle" fontSize={size} fontWeight={600} fill="currentColor" stroke="none" fontFamily="Segoe UI, system-ui, sans-serif">
+  <text
+    x="10"
+    y="14"
+    textAnchor="middle"
+    fontSize={size}
+    fontWeight={600}
+    fill="currentColor"
+    stroke="none"
+    fontFamily="Segoe UI, system-ui, sans-serif"
+  >
     {t}
   </text>
 );
@@ -35,14 +44,50 @@ export const SheetIcons = {
   wrap: svg(<path d="M3 5h14M3 10h11a3 3 0 010 6h-3M12 14l-2 2 2 2M3 15h5" />),
   merge: svg(<path d="M2 4h16v12H2zM6 10H2m16 0h-4M8 8l-2 2 2 2M12 8l2 2-2 2" />),
   filter: svg(<path d="M3 4h14l-5.5 6.5V16l-3 1.5v-7z" />),
-  sortAsc: svg(<><path d="M14 4v12M11 13l3 3 3-3" />{<text x="6" y="9" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none">A</text>}{<text x="6" y="17" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none">Z</text>}</>),
-  sortDesc: svg(<><path d="M14 4v12M11 13l3 3 3-3" />{<text x="6" y="9" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none">Z</text>}{<text x="6" y="17" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none">A</text>}</>),
+  sortAsc: svg(
+    <>
+      <path d="M14 4v12M11 13l3 3 3-3" />
+      {
+        <text x="6" y="9" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none">
+          A
+        </text>
+      }
+      {
+        <text x="6" y="17" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none">
+          Z
+        </text>
+      }
+    </>,
+  ),
+  sortDesc: svg(
+    <>
+      <path d="M14 4v12M11 13l3 3 3-3" />
+      {
+        <text x="6" y="9" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none">
+          Z
+        </text>
+      }
+      {
+        <text x="6" y="17" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none">
+          A
+        </text>
+      }
+    </>,
+  ),
   freeze: svg(<path d="M3 3h14v14H3zM3 7h14M7 3v14" />),
   columnChart: svg(<path d="M3 17h14M5 17v-6h2v6M9 17V5h2v12M13 17V9h2v8" />),
   barChart: svg(<path d="M3 3v14M3 5h6v2H3M3 9h12v2H3M3 13h8v2H3" />),
   lineChart: svg(<path d="M3 17h14M3 3v14M4 14l4-5 3 3 5-7" />),
   pieChart: svg(<path d="M10 3a7 7 0 107 7h-7zM12 2v6h6a6 6 0 00-6-6z" />),
-  scatterChart: svg(<><path d="M3 17h14M3 3v14" /><circle cx="7" cy="12" r="1" /><circle cx="10" cy="8" r="1" /><circle cx="13" cy="10" r="1" /><circle cx="15" cy="5" r="1" /></>),
+  scatterChart: svg(
+    <>
+      <path d="M3 17h14M3 3v14" />
+      <circle cx="7" cy="12" r="1" />
+      <circle cx="10" cy="8" r="1" />
+      <circle cx="13" cy="10" r="1" />
+      <circle cx="15" cy="5" r="1" />
+    </>,
+  ),
   areaChart: svg(<path d="M3 17h14M3 16l4-6 3 3 6-8v11z" />),
   insertCells: svg(<path d="M3 3h14v14H3zM3 10h14M10 3v14M14 6v4M12 8h4" />),
   deleteCells: svg(<path d="M3 3h14v14H3zM3 10h14M10 3v14M12 6l4 4M16 6l-4 4" />),

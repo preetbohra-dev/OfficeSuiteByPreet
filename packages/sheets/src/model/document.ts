@@ -274,7 +274,13 @@ export class SpreadsheetDocument {
 
   // ---------- Recorded low-level setters ----------
 
-  private engineSet(engine: Workbook, sheetName: string, row: number, col: number, v: CellInput | null) {
+  private engineSet(
+    engine: Workbook,
+    sheetName: string,
+    row: number,
+    col: number,
+    v: CellInput | null,
+  ) {
     try {
       engine.setCell(sheetName, row, col, v);
     } catch {
@@ -323,7 +329,8 @@ export class SpreadsheetDocument {
     if (!sheet) return;
     if (where === 'sheet') sheet.defaultStyle = style;
     else {
-      const map = where === 'cell' ? sheet.styles : where === 'row' ? sheet.rowStyles : sheet.colStyles;
+      const map =
+        where === 'cell' ? sheet.styles : where === 'row' ? sheet.rowStyles : sheet.colStyles;
       if (style) map.set(index, style);
       else map.delete(index);
     }
@@ -336,7 +343,8 @@ export class SpreadsheetDocument {
     index: number,
     style: CellStyle | undefined,
   ): void {
-    const map = where === 'cell' ? sheet.styles : where === 'row' ? sheet.rowStyles : sheet.colStyles;
+    const map =
+      where === 'cell' ? sheet.styles : where === 'row' ? sheet.rowStyles : sheet.colStyles;
     const before = where === 'sheet' ? sheet.defaultStyle : map.get(index);
     if (styleEquals(before, style) && !!before === !!style) return;
     const id = sheet.id;
@@ -431,7 +439,11 @@ export class SpreadsheetDocument {
 
   /** Returns an error message for invalid names or formulas. */
   defineName(name: string, formula: string): string | undefined {
-    if (!/^[A-Za-z_\\][\w.]*$/.test(name) || /^[A-Za-z]{1,3}\d+$/.test(name) || /^[rc]$/i.test(name))
+    if (
+      !/^[A-Za-z_\\][\w.]*$/.test(name) ||
+      /^[A-Za-z]{1,3}\d+$/.test(name) ||
+      /^[rc]$/i.test(name)
+    )
       return 'The name is not valid.';
     const text = formula.startsWith('=') ? formula.slice(1) : formula;
     try {
@@ -521,7 +533,11 @@ export class SpreadsheetDocument {
    * Applies a style patch to ranges. Whole rows/columns/sheet store the patch on the
    * row/column/sheet style and update the cells that override it.
    */
-  applyStyle(sheet: Sheet, ranges: CellRange[], patch: StylePatch | ((pos: { row: number; col: number }) => StylePatch)): void {
+  applyStyle(
+    sheet: Sheet,
+    ranges: CellRange[],
+    patch: StylePatch | ((pos: { row: number; col: number }) => StylePatch),
+  ): void {
     const patchAt = (row: number, col: number): StylePatch =>
       typeof patch === 'function' ? patch({ row, col }) : patch;
     this.transact('Format Cells', () => {
@@ -530,8 +546,10 @@ export class SpreadsheetDocument {
         const cols = isFullCols(range);
         if (rows && cols) {
           this.setStyleAt(sheet, 'sheet', 0, patchStyle(sheet.defaultStyle, patchAt(0, 0)));
-          for (const [r, s] of [...sheet.rowStyles]) this.setStyleAt(sheet, 'row', r, patchStyle(s, patchAt(r, 0)));
-          for (const [c, s] of [...sheet.colStyles]) this.setStyleAt(sheet, 'col', c, patchStyle(s, patchAt(0, c)));
+          for (const [r, s] of [...sheet.rowStyles])
+            this.setStyleAt(sheet, 'row', r, patchStyle(s, patchAt(r, 0)));
+          for (const [c, s] of [...sheet.colStyles])
+            this.setStyleAt(sheet, 'col', c, patchStyle(s, patchAt(0, c)));
           forEachIn(sheet.styles, range, (row, col, s) =>
             this.setCellStyle(sheet, row, col, patchStyle(s, patchAt(row, col))),
           );
@@ -546,7 +564,8 @@ export class SpreadsheetDocument {
             }
           }
           forEachIn(sheet.styles, range, (row, col, s) => {
-            if (!sheet.rowStyles.has(row)) this.setCellStyle(sheet, row, col, patchStyle(s, patchAt(row, col)));
+            if (!sheet.rowStyles.has(row))
+              this.setCellStyle(sheet, row, col, patchStyle(s, patchAt(row, col)));
           });
           continue;
         }
@@ -639,7 +658,12 @@ export class SpreadsheetDocument {
             bottom: Math.max(r.bottom, m.bottom),
             right: Math.max(r.right, m.right),
           };
-          if (u.top !== r.top || u.left !== r.left || u.bottom !== r.bottom || u.right !== r.right) {
+          if (
+            u.top !== r.top ||
+            u.left !== r.left ||
+            u.bottom !== r.bottom ||
+            u.right !== r.right
+          ) {
             r = u;
             changed = true;
           }
@@ -761,7 +785,9 @@ export class SpreadsheetDocument {
     if (axis === 'row') {
       remap(sheet.rowStyles, move);
       sheet.rows.shift(at, count);
-      sheet.filterHidden = new Set([...sheet.filterHidden].map(move).filter((x) => x !== undefined));
+      sheet.filterHidden = new Set(
+        [...sheet.filterHidden].map(move).filter((x) => x !== undefined),
+      );
     } else {
       remap(sheet.colStyles, move);
       sheet.cols.shift(at, count);
@@ -834,7 +860,11 @@ export class SpreadsheetDocument {
   }
 
   deleteColumns(sheet: Sheet, at: number, count = 1): void {
-    this.restructure(sheet, { sheet: sheet.name, axis: 'col', at, count: -count }, 'Delete Columns');
+    this.restructure(
+      sheet,
+      { sheet: sheet.name, axis: 'col', at, count: -count },
+      'Delete Columns',
+    );
   }
 
   /**
@@ -853,9 +883,7 @@ export class SpreadsheetDocument {
     const n = dir === 'right' ? range.right - range.left + 1 : range.bottom - range.top + 1;
     this.transact(sign > 0 ? 'Insert Cells' : 'Delete Cells', () => {
       const area: CellRange =
-        dir === 'right'
-          ? { ...range, right: MAX_COLS - 1 }
-          : { ...range, bottom: MAX_ROWS - 1 };
+        dir === 'right' ? { ...range, right: MAX_COLS - 1 } : { ...range, bottom: MAX_ROWS - 1 };
       const items: { row: number; col: number; input: CellInput | null; style?: CellStyle }[] = [];
       const seen = new Set<number>();
       const collect = (row: number, col: number) => {

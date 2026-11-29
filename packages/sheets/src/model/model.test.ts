@@ -2,9 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { MAX_ROWS, formatRange, parseRange, shiftRange } from './address';
 import { Axis } from './axis';
 import { chartData, niceTicks } from './chart';
-import { clipFromHtml, clipFromText, clipToTsv, copyRange, parseDelimited, pasteClip } from './clipboard';
+import {
+  clipFromHtml,
+  clipFromText,
+  clipToTsv,
+  copyRange,
+  parseDelimited,
+  pasteClip,
+} from './clipboard';
 import { ConditionalEvaluator } from './conditional';
-import { findAll, replaceIn, setAutoFilter, setColumnFilter, sortRange, filterValues } from './data';
+import {
+  findAll,
+  replaceIn,
+  setAutoFilter,
+  setColumnFilter,
+  sortRange,
+  filterValues,
+} from './data';
 import { SpreadsheetDocument } from './document';
 import { fillRange } from './fill';
 import {
@@ -169,9 +183,17 @@ describe('sort, filter, find', () => {
   });
 
   it('filters rows by values and conditions', () => {
-    const { doc, sheet } = grid([['Fruit', 'Qty'], ['apple', 5], ['pear', 10], ['apple', 15]]);
+    const { doc, sheet } = grid([
+      ['Fruit', 'Qty'],
+      ['apple', 5],
+      ['pear', 10],
+      ['apple', 15],
+    ]);
     setAutoFilter(doc, sheet, { range: r('A1:B4'), columns: {} });
-    expect(filterValues(doc, sheet, r('A1:B4'), 0)).toEqual({ values: ['apple', 'pear'], blanks: false });
+    expect(filterValues(doc, sheet, r('A1:B4'), 0)).toEqual({
+      values: ['apple', 'pear'],
+      blanks: false,
+    });
     setColumnFilter(doc, sheet, 0, { kind: 'values', values: ['apple'], blanks: false });
     expect(sheet.rows.isHidden(2)).toBe(true);
     setColumnFilter(doc, sheet, 1, {
@@ -186,9 +208,17 @@ describe('sort, filter, find', () => {
   });
 
   it('finds and replaces', () => {
-    const { doc, sheet } = grid([['cat', 'Category'], ['dog', '=1+1']]);
-    expect(findAll(doc, sheet, 'cat')).toEqual([{ row: 0, col: 0 }, { row: 0, col: 1 }]);
-    expect(findAll(doc, sheet, 'cat', { wholeCell: true, matchCase: true })).toEqual([{ row: 0, col: 0 }]);
+    const { doc, sheet } = grid([
+      ['cat', 'Category'],
+      ['dog', '=1+1'],
+    ]);
+    expect(findAll(doc, sheet, 'cat')).toEqual([
+      { row: 0, col: 0 },
+      { row: 0, col: 1 },
+    ]);
+    expect(findAll(doc, sheet, 'cat', { wholeCell: true, matchCase: true })).toEqual([
+      { row: 0, col: 0 },
+    ]);
     expect(findAll(doc, sheet, '2', { lookIn: 'values' })).toEqual([{ row: 1, col: 1 }]);
     expect(replaceIn(doc, sheet, findAll(doc, sheet, 'cat'), 'cat', 'bat')).toBe(2);
     expect(doc.getValue(sheet, 0, 1)).toBe('bategory');
@@ -199,7 +229,14 @@ describe('conditional formatting', () => {
   it('evaluates highlight rules and colour scales', () => {
     const { doc, sheet } = grid([[1], [5], [10], [5]]);
     sheet.condFormats = [
-      { id: 'a', ranges: [r('A1:A4')], type: 'cellIs', operator: 'gt', values: ['4'], style: { fill: '#FF0000' } },
+      {
+        id: 'a',
+        ranges: [r('A1:A4')],
+        type: 'cellIs',
+        operator: 'gt',
+        values: ['4'],
+        style: { fill: '#FF0000' },
+      },
       { id: 'b', ranges: [r('A1:A4')], type: 'duplicate', style: { bold: true } },
       { id: 'c', ranges: [r('B1:B4')], type: 'colorScale', colors: ['#000000', '#FFFFFF'] },
     ];

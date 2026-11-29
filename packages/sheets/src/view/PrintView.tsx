@@ -9,7 +9,14 @@ const MAX_PRINT_CELLS = 200_000;
 function border(b: BorderSide | undefined): string | undefined {
   if (!b) return undefined;
   const w = b.style === 'medium' ? 2 : b.style === 'thick' ? 3 : b.style === 'double' ? 3 : 1;
-  const s = b.style === 'dashed' ? 'dashed' : b.style === 'dotted' ? 'dotted' : b.style === 'double' ? 'double' : 'solid';
+  const s =
+    b.style === 'dashed'
+      ? 'dashed'
+      : b.style === 'dotted'
+        ? 'dotted'
+        : b.style === 'double'
+          ? 'double'
+          : 'solid';
   return `${w}px ${s} ${b.color ?? '#000'}`;
 }
 
@@ -25,7 +32,8 @@ export function PrintView({ doc, sheet }: { doc: SpreadsheetDocument; sheet: She
   const covered = new Set<number>();
   for (const m of sheet.merges)
     for (let r = m.top; r <= m.bottom; r++)
-      for (let c = m.left; c <= m.right; c++) if (r !== m.top || c !== m.left) covered.add(cellKey(r, c));
+      for (let c = m.left; c <= m.right; c++)
+        if (r !== m.top || c !== m.left) covered.add(cellKey(r, c));
   return (
     <div className="ws-print" aria-hidden="true">
       <table style={{ fontFamily: FONT_FALLBACK }}>
@@ -45,13 +53,22 @@ export function PrintView({ doc, sheet }: { doc: SpreadsheetDocument; sheet: She
                 const style: CSSProperties = {
                   fontWeight: s.bold ? 700 : undefined,
                   fontStyle: s.italic ? 'italic' : undefined,
-                  textDecoration: [s.underline && 'underline', s.strike && 'line-through'].filter(Boolean).join(' ') || undefined,
+                  textDecoration:
+                    [s.underline && 'underline', s.strike && 'line-through']
+                      .filter(Boolean)
+                      .join(' ') || undefined,
                   fontFamily: s.font,
                   fontSize: s.size ? `${s.size}pt` : undefined,
                   color: d.color ?? s.color,
                   background: s.fill,
-                  textAlign: s.hAlign ?? (d.kind === 'number' ? 'right' : d.kind === 'boolean' || d.kind === 'error' ? 'center' : 'left'),
-                  verticalAlign: s.vAlign === 'middle' ? 'middle' : s.vAlign ?? 'bottom',
+                  textAlign:
+                    s.hAlign ??
+                    (d.kind === 'number'
+                      ? 'right'
+                      : d.kind === 'boolean' || d.kind === 'error'
+                        ? 'center'
+                        : 'left'),
+                  verticalAlign: s.vAlign === 'middle' ? 'middle' : (s.vAlign ?? 'bottom'),
                   whiteSpace: s.wrap ? 'pre-wrap' : 'pre',
                   borderTop: border(s.borderTop),
                   borderBottom: border(s.borderBottom),
@@ -59,7 +76,12 @@ export function PrintView({ doc, sheet }: { doc: SpreadsheetDocument; sheet: She
                   borderRight: border(s.borderRight),
                 };
                 return (
-                  <td key={c} style={style} rowSpan={m ? m.bottom - m.top + 1 : undefined} colSpan={m ? m.right - m.left + 1 : undefined}>
+                  <td
+                    key={c}
+                    style={style}
+                    rowSpan={m ? m.bottom - m.top + 1 : undefined}
+                    colSpan={m ? m.right - m.left + 1 : undefined}
+                  >
                     {d.text}
                   </td>
                 );

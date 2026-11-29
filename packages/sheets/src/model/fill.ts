@@ -122,7 +122,9 @@ export function fillRange(
       }
       const first = posOf(0);
       const isDate = isDateFormat(doc.getStyle(sheet, first.row, first.col).numFmt);
-      const hasFormula = items.some((it) => typeof it.input === 'string' && it.input.startsWith('='));
+      const hasFormula = items.some(
+        (it) => typeof it.input === 'string' && it.input.startsWith('='),
+      );
       const gen = seriesGenerator(items, isDate, opts.series !== false && !hasFormula);
       const forward = direction === 'down' || direction === 'right';
       const tStart = vertical ? target.top : target.left;

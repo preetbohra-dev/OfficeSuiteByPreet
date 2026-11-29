@@ -53,7 +53,8 @@ function load(file: EditorFile | undefined): { doc: SpreadsheetDocument; error?:
   if (!file || !file.data || file.data.byteLength === 0) return { doc: new SpreadsheetDocument() };
   const ext = extension(file.name);
   try {
-    if (ext === 'csv' || ext === 'tsv' || ext === 'txt') return { doc: readDelimited(file.data, file.name) };
+    if (ext === 'csv' || ext === 'tsv' || ext === 'txt')
+      return { doc: readDelimited(file.data, file.name) };
     return { doc: readWorkbook(file.data) };
   } catch (e) {
     return {
@@ -63,7 +64,10 @@ function load(file: EditorFile | undefined): { doc: SpreadsheetDocument; error?:
   }
 }
 
-const fmtNumber = (n: number) => (Number.isInteger(n) ? n.toLocaleString() : Number(n.toPrecision(10)).toLocaleString(undefined, { maximumFractionDigits: 10 }));
+const fmtNumber = (n: number) =>
+  Number.isInteger(n)
+    ? n.toLocaleString()
+    : Number(n.toPrecision(10)).toLocaleString(undefined, { maximumFractionDigits: 10 });
 
 /** The Sheets editor: a spreadsheet window the desktop app mounts. */
 export function SheetsApp({ file, host }: SheetsAppProps) {
@@ -74,7 +78,9 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
   const [registry] = useState(buildRegistry);
   const [fileName, setFileName] = useState(file?.name || 'Book1.xlsx');
   const [version, setVersion] = useState(0);
-  const [dialog, setDialog] = useState<DialogRequest | undefined>(loadError ? { kind: 'message', title: 'Workdeck Sheets', message: loadError } : undefined);
+  const [dialog, setDialog] = useState<DialogRequest | undefined>(
+    loadError ? { kind: 'message', title: 'Workdeck Sheets', message: loadError } : undefined,
+  );
   const [confirm, setConfirm] = useState<{ message: string; ok: () => void }>();
   const [backstage, setBackstage] = useState(false);
   const [backstagePage, setBackstagePage] = useState('info');
@@ -115,14 +121,20 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
             ? writeDelimited(doc, ctrl.sheet, '\t')
             : writeWorkbook(doc, doc.sheets.indexOf(ctrl.sheet));
       try {
-        const name = await host.save(data, target === 'xlsm' ? 'xlsx' : target, { saveAs: saveAs || target !== format });
+        const name = await host.save(data, target === 'xlsm' ? 'xlsx' : target, {
+          saveAs: saveAs || target !== format,
+        });
         if (name) {
           setFileName(name);
           doc.markSaved();
           setBackstage(false);
         }
       } catch (e) {
-        setDialog({ kind: 'message', title: 'Save', message: `The file couldn't be saved: ${e instanceof Error ? e.message : String(e)}` });
+        setDialog({
+          kind: 'message',
+          title: 'Save',
+          message: `The file couldn't be saved: ${e instanceof Error ? e.message : String(e)}`,
+        });
       }
     },
     [ctrl, doc, format, host],
@@ -147,7 +159,7 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
       const sheet = ctrl.sheet;
       const r = ctrl.activeRange;
       const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : undefined;
-      let mctx: CanvasRenderingContext2D | null = null;
+      let mctx: CanvasRenderingContext2D | null;
       try {
         mctx = canvas?.getContext('2d') ?? null;
       } catch {
@@ -158,7 +170,8 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
         const row = keyRow(k);
         const col = keyCol(k);
         const i = axis === 'row' ? row : col;
-        if (axis === 'row' ? row < r.top || row > r.bottom : col < r.left || col > r.right) continue;
+        if (axis === 'row' ? row < r.top || row > r.bottom : col < r.left || col > r.right)
+          continue;
         const style = doc.getStyle(sheet, row, col);
         const text = doc.getDisplay(sheet, row, col).text;
         const size = mctx
@@ -169,7 +182,8 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
         best.set(i, Math.max(best.get(i) ?? 0, size));
       }
       doc.transact('AutoFit', () => {
-        for (const [i, px] of best) doc.setAxisSize(sheet, axis, i, Math.ceil(axis === 'row' ? Math.max(20, px) : px), false);
+        for (const [i, px] of best)
+          doc.setAxisSize(sheet, axis, i, Math.ceil(axis === 'row' ? Math.max(20, px) : px), false);
       });
     },
     [ctrl, doc],
@@ -205,8 +219,10 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
         if (navigator.clipboard?.read) {
           const items = await navigator.clipboard.read();
           for (const item of items) {
-            if (item.types.includes('text/html')) html = await (await item.getType('text/html')).text();
-            if (item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text();
+            if (item.types.includes('text/html'))
+              html = await (await item.getType('text/html')).text();
+            if (item.types.includes('text/plain'))
+              text = await (await item.getType('text/plain')).text();
           }
         } else if (navigator.clipboard?.readText) text = await navigator.clipboard.readText();
       } catch {
@@ -236,14 +252,29 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
       run: (id) => void registry.execute(id, ctx),
     }),
     // A new object per version makes the command provider re-read enabled/checked state.
-    [ctrl, save, print, writeSystemClipboard, readSystemClipboard, autofit, focusGrid, registry, version],
+    [
+      ctrl,
+      save,
+      print,
+      writeSystemClipboard,
+      readSystemClipboard,
+      autofit,
+      focusGrid,
+      registry,
+      version,
+    ],
   );
 
   // Keyboard shortcuts through the command registry.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented) return;
     const t = e.target as HTMLElement;
-    if (t.closest('.wd-dialog, .wd-dialog-backdrop, [data-wd-popover], .wd-backstage, .wd-palette, .wd-palette-backdrop')) return;
+    if (
+      t.closest(
+        '.wd-dialog, .wd-dialog-backdrop, [data-wd-popover], .wd-backstage, .wd-palette, .wd-palette-backdrop',
+      )
+    )
+      return;
     const command = registry.findByEvent(e.nativeEvent, host.platform);
     if (!command) return;
     const always = ['file.save', 'file.saveAs', 'file.print', 'app.search', 'formula.insert'];
@@ -311,7 +342,13 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
 
   const sheet = ctrl.sheet;
   const stats = useMemo(() => ctrl.stats(), [ctrl, version]);
-  const mode = ctrl.edit ? (ctrl.pointing ? 'Point' : ctrl.edit.mode === 'edit' ? 'Edit' : 'Enter') : 'Ready';
+  const mode = ctrl.edit
+    ? ctrl.pointing
+      ? 'Point'
+      : ctrl.edit.mode === 'edit'
+        ? 'Edit'
+        : 'Enter'
+    : 'Ready';
 
   const pages: BackstagePage[] = [
     {
@@ -323,7 +360,8 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
             <strong>{fileName}</strong>
           </p>
           <p>
-            {doc.sheets.length} sheet{doc.sheets.length === 1 ? '' : 's'} · {doc.dirty ? 'Unsaved changes' : 'All changes saved'}
+            {doc.sheets.length} sheet{doc.sheets.length === 1 ? '' : 's'} ·{' '}
+            {doc.dirty ? 'Unsaved changes' : 'All changes saved'}
           </p>
         </div>
       ),
@@ -337,7 +375,9 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
           <Button variant="primary" onClick={() => void save(true, 'xlsx')}>
             Excel Workbook (*.xlsx)
           </Button>
-          <Button onClick={() => void save(true, 'csv')}>CSV UTF-8 (Comma delimited) (*.csv)</Button>
+          <Button onClick={() => void save(true, 'csv')}>
+            CSV UTF-8 (Comma delimited) (*.csv)
+          </Button>
           <Button onClick={() => void save(true, 'tsv')}>Text (Tab delimited) (*.tsv)</Button>
           <p className="ws-muted">CSV and text formats save only the active sheet&apos;s values.</p>
         </div>
@@ -377,11 +417,30 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
           documentName={fileName}
           appName="Workdeck Sheets"
           dirty={doc.dirty}
-          start={<QuickAccessToolbar commands={qat} available={['file.save', 'edit.undo', 'edit.redo', 'file.print', 'data.sortAsc', 'data.sortDesc', 'data.filter']} onChange={setQat} />}
+          start={
+            <QuickAccessToolbar
+              commands={qat}
+              available={[
+                'file.save',
+                'edit.undo',
+                'edit.redo',
+                'file.print',
+                'data.sortAsc',
+                'data.sortDesc',
+                'data.filter',
+              ]}
+              onChange={setQat}
+            />
+          }
           onOpenSearch={() => setPalette(true)}
         />
         <Ribbon definition={sheetsRibbon(ctx)} keyTips={host.platform !== 'mac'} />
-        <FormulaBar ctrl={ctrl} onError={(m) => setDialog({ kind: 'message', title: 'Workdeck Sheets', message: m })} onInsertFunction={() => setDialog({ kind: 'function' })} focusGrid={focusGrid} />
+        <FormulaBar
+          ctrl={ctrl}
+          onError={(m) => setDialog({ kind: 'message', title: 'Workdeck Sheets', message: m })}
+          onInsertFunction={() => setDialog({ kind: 'function' })}
+          focusGrid={focusGrid}
+        />
         <Grid
           ctrl={ctrl}
           onContextMenu={onContextMenu}
@@ -391,45 +450,98 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
             focusGridRef.current = f;
           }}
         />
-        <SheetTabs ctrl={ctrl} onError={(m) => setDialog({ kind: 'message', title: 'Rename Sheet', message: m })} onConfirm={(message, ok) => setConfirm({ message, ok })} />
+        <SheetTabs
+          ctrl={ctrl}
+          onError={(m) => setDialog({ kind: 'message', title: 'Rename Sheet', message: m })}
+          onConfirm={(message, ok) => setConfirm({ message, ok })}
+        />
         <StatusBar
           left={
             <>
               <StatusBarItem>{mode}</StatusBarItem>
               {doc.calcMode === 'manual' && <StatusBarItem>Calculate</StatusBarItem>}
               {ctrl.painter && <StatusBarItem>Format Painter: click cells to apply</StatusBarItem>}
-              {ctrl.clip && !ctrl.edit && <StatusBarItem>Select destination and press Enter or choose Paste</StatusBarItem>}
+              {ctrl.clip && !ctrl.edit && (
+                <StatusBarItem>Select destination and press Enter or choose Paste</StatusBarItem>
+              )}
             </>
           }
           right={
             stats.count > 1 ? (
               <>
-                {stats.average !== undefined && <StatusBarItem>Average: {fmtNumber(stats.average)}</StatusBarItem>}
+                {stats.average !== undefined && (
+                  <StatusBarItem>Average: {fmtNumber(stats.average)}</StatusBarItem>
+                )}
                 <StatusBarItem>Count: {stats.count}</StatusBarItem>
-                {stats.numericCount > 0 && <StatusBarItem>Sum: {fmtNumber(stats.sum)}</StatusBarItem>}
+                {stats.numericCount > 0 && (
+                  <StatusBarItem>Sum: {fmtNumber(stats.sum)}</StatusBarItem>
+                )}
               </>
             ) : undefined
           }
           zoom={{ value: ctrl.zoom, onChange: (z) => ctrl.setZoom(z) }}
         />
-        <Backstage open={backstage} title="Workdeck Sheets" pages={pages} selected={backstagePage} onSelect={setBackstagePage} onClose={() => setBackstage(false)} />
+        <Backstage
+          open={backstage}
+          title="Workdeck Sheets"
+          pages={pages}
+          selected={backstagePage}
+          onSelect={setBackstagePage}
+          onClose={() => setBackstage(false)}
+        />
         <CommandPalette open={palette} onClose={() => setPalette(false)} />
-        <div ref={menuAnchor} className="ws-menu-anchor" style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }} />
-        <Menu items={menu?.items ?? []} anchor={menu ? menuAnchor.current : null} open={!!menu} onClose={() => setMenu(undefined)} aria-label="Cell" />
-        <div ref={filterAnchor} className="ws-menu-anchor" style={{ left: filterMenu?.x ?? 0, top: filterMenu?.y ?? 0 }} />
+        <div
+          ref={menuAnchor}
+          className="ws-menu-anchor"
+          style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }}
+        />
+        <Menu
+          items={menu?.items ?? []}
+          anchor={menu ? menuAnchor.current : null}
+          open={!!menu}
+          onClose={() => setMenu(undefined)}
+          aria-label="Cell"
+        />
+        <div
+          ref={filterAnchor}
+          className="ws-menu-anchor"
+          style={{ left: filterMenu?.x ?? 0, top: filterMenu?.y ?? 0 }}
+        />
         {filterMenu && sheet.filter && filterAnchor.current && (
-          <FilterMenu ctrl={ctrl} col={filterMenu.col} anchor={filterAnchor.current} onClose={() => { setFilterMenu(undefined); focusGrid(); }} />
+          <FilterMenu
+            ctrl={ctrl}
+            col={filterMenu.col}
+            anchor={filterAnchor.current}
+            onClose={() => {
+              setFilterMenu(undefined);
+              focusGrid();
+            }}
+          />
         )}
-        {dialog?.kind === 'formatCells' && <FormatCellsDialog ctrl={ctrl} initialTab={dialog.tab} onClose={closeDialog} />}
-        {dialog?.kind === 'sort' && <SortDialog ctrl={ctrl} range={dialog.range} onClose={closeDialog} />}
-        {dialog?.kind === 'find' && <FindDialog ctrl={ctrl} replace={dialog.replace} onClose={closeDialog} />}
+        {dialog?.kind === 'formatCells' && (
+          <FormatCellsDialog ctrl={ctrl} initialTab={dialog.tab} onClose={closeDialog} />
+        )}
+        {dialog?.kind === 'sort' && (
+          <SortDialog ctrl={ctrl} range={dialog.range} onClose={closeDialog} />
+        )}
+        {dialog?.kind === 'find' && (
+          <FindDialog ctrl={ctrl} replace={dialog.replace} onClose={closeDialog} />
+        )}
         {dialog?.kind === 'goto' && <GoToDialog ctrl={ctrl} onClose={closeDialog} />}
         {dialog?.kind === 'names' && <NameManagerDialog ctrl={ctrl} onClose={closeDialog} />}
-        {dialog?.kind === 'cond' && <CondRuleDialog ctrl={ctrl} kind={dialog.rule} onClose={closeDialog} />}
-        {dialog?.kind === 'shift' && <ShiftDialog ctrl={ctrl} mode={dialog.mode} onClose={closeDialog} />}
-        {dialog?.kind === 'size' && <SizeDialog ctrl={ctrl} axis={dialog.axis} onClose={closeDialog} />}
+        {dialog?.kind === 'cond' && (
+          <CondRuleDialog ctrl={ctrl} kind={dialog.rule} onClose={closeDialog} />
+        )}
+        {dialog?.kind === 'shift' && (
+          <ShiftDialog ctrl={ctrl} mode={dialog.mode} onClose={closeDialog} />
+        )}
+        {dialog?.kind === 'size' && (
+          <SizeDialog ctrl={ctrl} axis={dialog.axis} onClose={closeDialog} />
+        )}
         {dialog?.kind === 'function' && <InsertFunctionDialog ctrl={ctrl} onClose={closeDialog} />}
-        {dialog?.kind === 'message' && <MessageDialog title={dialog.title} message={dialog.message} onClose={closeDialog} />}
+        {dialog?.kind === 'message' && (
+          <MessageDialog title={dialog.title} message={dialog.message} onClose={closeDialog} />
+        )}
         {confirm && (
           <MessageDialog
             title="Workdeck Sheets"

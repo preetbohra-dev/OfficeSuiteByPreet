@@ -34,14 +34,19 @@ export function detectDelimiter(text: string): string {
 /** Decodes bytes as UTF-8 (with or without BOM), falling back to Windows-1252. */
 export function decodeText(data: Uint8Array): string {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/^﻿/, '');
+    return new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/^\uFEFF/, '');
   } catch {
     return new TextDecoder('windows-1252').decode(data);
   }
 }
 
 /** Fills a sheet from delimited text, converting numbers, dates and booleans. */
-export function loadDelimited(doc: SpreadsheetDocument, sheet: Sheet, text: string, delimiter?: string): void {
+export function loadDelimited(
+  doc: SpreadsheetDocument,
+  sheet: Sheet,
+  text: string,
+  delimiter?: string,
+): void {
   const rows = parseDelimited(text, delimiter ?? detectDelimiter(text));
   rows.forEach((line, r) => {
     line.forEach((field, c) => {
@@ -49,7 +54,9 @@ export function loadDelimited(doc: SpreadsheetDocument, sheet: Sheet, text: stri
       const parsed = parseUserInput(field);
       // CSV formulas are kept as text, never evaluated (prevents formula injection).
       const input =
-        typeof parsed.input === 'string' && parsed.input.startsWith('=') ? literalText(field) : parsed.input;
+        typeof parsed.input === 'string' && parsed.input.startsWith('=')
+          ? literalText(field)
+          : parsed.input;
       if (input === null) return;
       sheet.cells.set(cellKey(r, c), input);
       if (parsed.impliedFormat) {
@@ -61,8 +68,16 @@ export function loadDelimited(doc: SpreadsheetDocument, sheet: Sheet, text: stri
 }
 
 /** Opens a CSV/TSV file as a one-sheet workbook. */
-export function readDelimited(data: Uint8Array, name: string, delimiter?: string): SpreadsheetDocument {
-  const base = name.replace(/\.[^.]+$/, '').slice(0, 31).replace(/[\\/?*[\]:]/g, '_') || 'Sheet1';
+export function readDelimited(
+  data: Uint8Array,
+  name: string,
+  delimiter?: string,
+): SpreadsheetDocument {
+  const base =
+    name
+      .replace(/\.[^.]+$/, '')
+      .slice(0, 31)
+      .replace(/[\\/?*[\]:]/g, '_') || 'Sheet1';
   const doc = new SpreadsheetDocument([base]);
   const text = decodeText(data);
   const d = delimiter ?? (/\.tsv$/i.test(name) ? '\t' : undefined);
@@ -79,7 +94,11 @@ function quoteField(text: string, delimiter: string): string {
 }
 
 /** Writes a sheet's displayed values as CSV (or TSV), like Excel's "CSV UTF-8". */
-export function writeDelimited(doc: SpreadsheetDocument, sheet: Sheet, delimiter = ','): Uint8Array {
+export function writeDelimited(
+  doc: SpreadsheetDocument,
+  sheet: Sheet,
+  delimiter = ',',
+): Uint8Array {
   let bottom = -1;
   let right = -1;
   for (const k of sheet.cells.keys()) {
@@ -90,7 +109,11 @@ export function writeDelimited(doc: SpreadsheetDocument, sheet: Sheet, delimiter
   for (let r = 0; r <= bottom; r++) {
     const fields: string[] = [];
     for (let c = 0; c <= right; c++) {
-      fields.push(sheet.cells.has(cellKey(r, c)) ? quoteField(doc.getDisplay(sheet, r, c).text, delimiter) : '');
+      fields.push(
+        sheet.cells.has(cellKey(r, c))
+          ? quoteField(doc.getDisplay(sheet, r, c).text, delimiter)
+          : '',
+      );
     }
     lines.push(fields.join(delimiter));
   }

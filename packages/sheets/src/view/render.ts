@@ -1,5 +1,12 @@
 import { columnToLetters } from '@workdeck/formula';
-import { cellKey, inRange, isFullCols, isFullRows, rangesIntersect, type CellRange } from '../model/address';
+import {
+  cellKey,
+  inRange,
+  isFullCols,
+  isFullRows,
+  rangesIntersect,
+  type CellRange,
+} from '../model/address';
 import { ConditionalEvaluator } from '../model/conditional';
 import type { SpreadsheetDocument } from '../model/document';
 import type { RefToken } from '../model/formulaText';
@@ -94,14 +101,22 @@ export function contentHeight(
 ): number {
   const size = ptToPx(style.size ?? DEFAULT_SIZE);
   const lineH = Math.ceil(size * 1.25);
-  const lines = style.wrap ? wrapLines(ctx, cssFont(style), text, width - 6).length : text.split('\n').length;
+  const lines = style.wrap
+    ? wrapLines(ctx, cssFont(style), text, width - 6).length
+    : text.split('\n').length;
   return lines * lineH + 5;
 }
 
 /** Width in px a cell's displayed text needs (column autofit). */
-export function contentWidth(ctx: CanvasRenderingContext2D, style: CellStyle, text: string): number {
+export function contentWidth(
+  ctx: CanvasRenderingContext2D,
+  style: CellStyle,
+  text: string,
+): number {
   const font = cssFont(style);
-  return Math.max(...text.split('\n').map((l) => measure(ctx, font, l))) + 8 + (style.indent ?? 0) * 9;
+  return (
+    Math.max(...text.split('\n').map((l) => measure(ctx, font, l))) + 8 + (style.indent ?? 0) * 9
+  );
 }
 
 function setLine(ctx: CanvasRenderingContext2D, scale: number, px: number, color: string) {
@@ -130,7 +145,7 @@ function drawBorder(
   const w = borderWidth(b);
   ctx.save();
   setLine(ctx, scale, w, b.color ?? '#000000');
-  if (b.style === 'dashed') ctx.setLineDash([4 / scale * Math.max(1, scale / 2), 2]);
+  if (b.style === 'dashed') ctx.setLineDash([(4 / scale) * Math.max(1, scale / 2), 2]);
   else if (b.style === 'dotted') ctx.setLineDash([1, 1.5]);
   const horizontal = y1 === y2;
   const draw = (off: number) => {
@@ -179,10 +194,26 @@ export function renderGrid(ctx: CanvasRenderingContext2D, st: RenderState): void
   const splitX = vp.headerW + vp.frozenW;
   const splitY = vp.headerH + vp.frozenH;
   const paneDefs = [
-    { rows: panes.frozenRows, cols: panes.frozenCols, clip: { x: vp.headerW, y: vp.headerH, w: vp.frozenW, h: vp.frozenH } },
-    { rows: panes.frozenRows, cols: panes.scrollCols, clip: { x: splitX, y: vp.headerH, w: vp.width - splitX, h: vp.frozenH } },
-    { rows: panes.scrollRows, cols: panes.frozenCols, clip: { x: vp.headerW, y: splitY, w: vp.frozenW, h: vp.height - splitY } },
-    { rows: panes.scrollRows, cols: panes.scrollCols, clip: { x: splitX, y: splitY, w: vp.width - splitX, h: vp.height - splitY } },
+    {
+      rows: panes.frozenRows,
+      cols: panes.frozenCols,
+      clip: { x: vp.headerW, y: vp.headerH, w: vp.frozenW, h: vp.frozenH },
+    },
+    {
+      rows: panes.frozenRows,
+      cols: panes.scrollCols,
+      clip: { x: splitX, y: vp.headerH, w: vp.width - splitX, h: vp.frozenH },
+    },
+    {
+      rows: panes.scrollRows,
+      cols: panes.frozenCols,
+      clip: { x: vp.headerW, y: splitY, w: vp.frozenW, h: vp.height - splitY },
+    },
+    {
+      rows: panes.scrollRows,
+      cols: panes.scrollCols,
+      clip: { x: splitX, y: splitY, w: vp.width - splitX, h: vp.height - splitY },
+    },
   ];
   for (const pane of paneDefs) {
     if (!pane.rows.length || !pane.cols.length || pane.clip.w <= 0 || pane.clip.h <= 0) continue;
@@ -229,7 +260,12 @@ function drawCells(
   const y0 = ys[0]!;
   const xEnd = xs[xs.length - 1]! + sheet.cols.size(cols[cols.length - 1]!);
   const yEnd = ys[ys.length - 1]! + sheet.rows.size(rows[rows.length - 1]!);
-  const visibleRange: CellRange = { top: rows[0]!, bottom: rows[rows.length - 1]!, left: cols[0]!, right: cols[cols.length - 1]! };
+  const visibleRange: CellRange = {
+    top: rows[0]!,
+    bottom: rows[rows.length - 1]!,
+    left: cols[0]!,
+    right: cols[cols.length - 1]!,
+  };
   const merges = sheet.merges.filter((m) => rangesIntersect(m, visibleRange));
   const inMerge = (row: number, col: number) => merges.find((m) => inRange(m, row, col));
 
@@ -256,10 +292,37 @@ function drawCells(
     const style0 = doc.getStyle(sheet, row, col);
     const hasContent = sheet.cells.has(cellKey(row, col));
     const c = hasCond && hasContent ? cond.styleAt(row, col) : undefined;
-    const style = c ? { ...style0, ...(c.fill ? { fill: c.fill } : {}), ...(c.color ? { color: c.color } : {}), ...(c.bold ? { bold: true } : {}) } : style0;
-    if (!hasContent && !style.fill && !style.borderTop && !style.borderBottom && !style.borderLeft && !style.borderRight && !merge) return;
-    const disp = hasContent ? doc.getDisplay(sheet, row, col) : { text: '', kind: 'blank' as const };
-    cells.push({ row, col, rect, style, text: disp.text, color: 'color' in disp ? disp.color : undefined, kind: disp.kind, merge });
+    const style = c
+      ? {
+          ...style0,
+          ...(c.fill ? { fill: c.fill } : {}),
+          ...(c.color ? { color: c.color } : {}),
+          ...(c.bold ? { bold: true } : {}),
+        }
+      : style0;
+    if (
+      !hasContent &&
+      !style.fill &&
+      !style.borderTop &&
+      !style.borderBottom &&
+      !style.borderLeft &&
+      !style.borderRight &&
+      !merge
+    )
+      return;
+    const disp = hasContent
+      ? doc.getDisplay(sheet, row, col)
+      : { text: '', kind: 'blank' as const };
+    cells.push({
+      row,
+      col,
+      rect,
+      style,
+      text: disp.text,
+      color: 'color' in disp ? disp.color : undefined,
+      kind: disp.kind,
+      merge,
+    });
   };
 
   for (let i = 0; i < rows.length; i++) {
@@ -278,11 +341,17 @@ function drawCells(
     const fill = c.style.fill ?? (c.merge ? colors.background : undefined);
     if (!fill) continue;
     ctx.fillStyle = fill;
-    ctx.fillRect(c.rect.x, c.rect.y, c.rect.w - (c.merge && !c.style.fill && sheet.showGridlines ? 1 / scale : 0), c.rect.h - (c.merge && !c.style.fill && sheet.showGridlines ? 1 / scale : 0));
+    ctx.fillRect(
+      c.rect.x,
+      c.rect.y,
+      c.rect.w - (c.merge && !c.style.fill && sheet.showGridlines ? 1 / scale : 0),
+      c.rect.h - (c.merge && !c.style.fill && sheet.showGridlines ? 1 / scale : 0),
+    );
   }
 
   // Text.
-  const occupied = (row: number, col: number) => sheet.cells.has(cellKey(row, col)) || !!inMerge(row, col);
+  const occupied = (row: number, col: number) =>
+    sheet.cells.has(cellKey(row, col)) || !!inMerge(row, col);
   for (const c of cells) {
     if (!c.text) continue;
     drawText(ctx, st, colors, c, occupied, xs, cols);
@@ -351,7 +420,8 @@ function drawText(
   let { x, w } = c.rect;
   const { y, h } = c.rect;
   const isNum = c.kind === 'number';
-  let align = s.hAlign ?? (isNum ? 'right' : c.kind === 'boolean' || c.kind === 'error' ? 'center' : 'left');
+  let align =
+    s.hAlign ?? (isNum ? 'right' : c.kind === 'boolean' || c.kind === 'error' ? 'center' : 'left');
   if (align === 'justify') align = 'left';
   let text = c.text;
   ctx.font = font;
@@ -420,9 +490,16 @@ function drawText(
     ctx.fillText(line, tx, baseline);
     if (s.underline || s.strike) {
       const lw = measure(ctx, font, line);
-      const lx = ctx.textAlign === 'center' ? tx - lw / 2 : ctx.textAlign === 'right' ? tx - lw : tx;
-      ctx.fillRect(lx, s.underline ? baseline + 1.5 : baseline - size * 0.3, lw, Math.max(1, size / 14));
-      if (s.underline && s.strike) ctx.fillRect(lx, baseline - size * 0.3, lw, Math.max(1, size / 14));
+      const lx =
+        ctx.textAlign === 'center' ? tx - lw / 2 : ctx.textAlign === 'right' ? tx - lw : tx;
+      ctx.fillRect(
+        lx,
+        s.underline ? baseline + 1.5 : baseline - size * 0.3,
+        lw,
+        Math.max(1, size / 14),
+      );
+      if (s.underline && s.strike)
+        ctx.fillRect(lx, baseline - size * 0.3, lw, Math.max(1, size / 14));
     }
     ty += lineH;
   }
@@ -445,7 +522,14 @@ function drawOverlays(ctx: CanvasRenderingContext2D, st: RenderState, colors: Gr
   const ranges = st.ranges;
   const multi = ranges.length > 1 || ranges.some((r) => r.top !== r.bottom || r.left !== r.right);
   const activeMerge = st.doc.mergeAt(sheet, st.active.row, st.active.col);
-  const activeRect = rect(activeMerge ?? { top: st.active.row, left: st.active.col, bottom: st.active.row, right: st.active.col });
+  const activeRect = rect(
+    activeMerge ?? {
+      top: st.active.row,
+      left: st.active.col,
+      bottom: st.active.row,
+      right: st.active.col,
+    },
+  );
   if (multi) {
     ctx.save();
     ctx.beginPath();
@@ -465,7 +549,12 @@ function drawOverlays(ctx: CanvasRenderingContext2D, st: RenderState, colors: Gr
     setLine(ctx, scale, 2, colors.accent);
     if (ranges.length > 1) {
       setLine(ctx, scale, 1, colors.accent);
-      ctx.strokeRect(snap(activeRect.x, scale), snap(activeRect.y, scale), activeRect.w - 1 / scale, activeRect.h - 1 / scale);
+      ctx.strokeRect(
+        snap(activeRect.x, scale),
+        snap(activeRect.y, scale),
+        activeRect.w - 1 / scale,
+        activeRect.h - 1 / scale,
+      );
     } else {
       ctx.strokeRect(lr.x, lr.y, lr.w - 1 / scale, lr.h - 1 / scale);
       // Fill handle.
@@ -506,8 +595,10 @@ function drawHeaders(
   const { vp, sheet, scale } = st;
   const selCols = (c: number) => st.ranges.some((r) => c >= r.left && c <= r.right);
   const selRows = (r: number) => st.ranges.some((x) => r >= x.top && r <= x.bottom);
-  const fullCol = (c: number) => st.ranges.some((r) => isFullCols(r) && c >= r.left && c <= r.right);
-  const fullRow = (r: number) => st.ranges.some((x) => isFullRows(x) && r >= x.top && r <= x.bottom);
+  const fullCol = (c: number) =>
+    st.ranges.some((r) => isFullCols(r) && c >= r.left && c <= r.right);
+  const fullRow = (r: number) =>
+    st.ranges.some((x) => isFullRows(x) && r >= x.top && r <= x.bottom);
   ctx.font = `${11}px "Segoe UI", system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';

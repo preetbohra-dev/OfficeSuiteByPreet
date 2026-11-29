@@ -55,13 +55,18 @@ export function chartData(
 
   if (type === 'scatter') {
     const xs: (number | null)[] = [];
-    for (let r = dataTop; r <= source.bottom; r++) xs.push(dataCols > 1 ? num(r, dataLeft) : r - dataTop + 1);
+    for (let r = dataTop; r <= source.bottom; r++)
+      xs.push(dataCols > 1 ? num(r, dataLeft) : r - dataTop + 1);
     const series: ChartSeries[] = [];
     const start = dataCols > 1 ? dataLeft + 1 : dataLeft;
     for (let c = start; c <= source.right; c++) {
       const values: (number | null)[] = [];
       for (let r = dataTop; r <= source.bottom; r++) values.push(num(r, c));
-      series.push({ name: headerRow ? text(source.top, c) : `Series${series.length + 1}`, values, xs });
+      series.push({
+        name: headerRow ? text(source.top, c) : `Series${series.length + 1}`,
+        values,
+        xs,
+      });
     }
     return { categories: xs.map((x) => (x === null ? '' : String(x))), series };
   }

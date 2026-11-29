@@ -85,7 +85,11 @@ export interface SelectionStats {
 export class SheetController {
   doc: SpreadsheetDocument;
   activeSheetId: number;
-  sel: Selection = { ranges: [cellRange(0, 0)], active: { row: 0, col: 0 }, anchor: { row: 0, col: 0 } };
+  sel: Selection = {
+    ranges: [cellRange(0, 0)],
+    active: { row: 0, col: 0 },
+    anchor: { row: 0, col: 0 },
+  };
   edit: EditState | undefined;
   zoom = 100;
   clip: ClipData | undefined;
@@ -219,7 +223,10 @@ export class SheetController {
       // Step out of merged areas.
       const m = !opts.extend ? this.doc.mergeAt(sheet, from.row, from.col) : undefined;
       const base = m
-        ? { row: dr > 0 ? m.bottom : dr < 0 ? m.top : from.row, col: dc > 0 ? m.right : dc < 0 ? m.left : from.col }
+        ? {
+            row: dr > 0 ? m.bottom : dr < 0 ? m.top : from.row,
+            col: dc > 0 ? m.right : dc < 0 ? m.left : from.col,
+          }
         : from;
       next = {
         row: dr ? sheet.rows.step(base.row, dr as 1 | -1) : base.row,
@@ -298,36 +305,82 @@ export class SheetController {
     const region = currentRegion(this.sheet, this.sel.active);
     const r = this.activeRange;
     const isRegion =
-      region.top === r.top && region.left === r.left && region.bottom === r.bottom && region.right === r.right;
-    if (rangeArea(region) > 1 && !isRegion && this.doc.getInput(this.sheet, this.sel.active.row, this.sel.active.col) !== null) {
+      region.top === r.top &&
+      region.left === r.left &&
+      region.bottom === r.bottom &&
+      region.right === r.right;
+    if (
+      rangeArea(region) > 1 &&
+      !isRegion &&
+      this.doc.getInput(this.sheet, this.sel.active.row, this.sel.active.col) !== null
+    ) {
       this.setSel({ ranges: [region], active: this.sel.active, anchor: this.sel.active }, false);
     } else {
-      this.setSel({ ranges: [{ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 }], active: this.sel.active, anchor: this.sel.active }, false);
+      this.setSel(
+        {
+          ranges: [{ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 }],
+          active: this.sel.active,
+          anchor: this.sel.active,
+        },
+        false,
+      );
     }
   }
 
   /** Shift+Space / Ctrl+Space and header clicks. */
   selectRows(from: number, to: number, add = false): void {
-    const range = { top: Math.min(from, to), bottom: Math.max(from, to), left: 0, right: MAX_COLS - 1 };
+    const range = {
+      top: Math.min(from, to),
+      bottom: Math.max(from, to),
+      left: 0,
+      right: MAX_COLS - 1,
+    };
     const active = { row: from, col: add ? 0 : this.sel.active.col };
-    const sel = { ranges: add ? [...this.sel.ranges, range] : [range], active: { row: active.row, col: 0 }, anchor: { row: from, col: 0 } };
+    const sel = {
+      ranges: add ? [...this.sel.ranges, range] : [range],
+      active: { row: active.row, col: 0 },
+      anchor: { row: from, col: 0 },
+    };
     this.setSel(sel, false);
   }
 
   selectCols(from: number, to: number, add = false): void {
-    const range = { left: Math.min(from, to), right: Math.max(from, to), top: 0, bottom: MAX_ROWS - 1 };
-    const sel = { ranges: add ? [...this.sel.ranges, range] : [range], active: { row: 0, col: from }, anchor: { row: 0, col: from } };
+    const range = {
+      left: Math.min(from, to),
+      right: Math.max(from, to),
+      top: 0,
+      bottom: MAX_ROWS - 1,
+    };
+    const sel = {
+      ranges: add ? [...this.sel.ranges, range] : [range],
+      active: { row: 0, col: from },
+      anchor: { row: 0, col: from },
+    };
     this.setSel(sel, false);
   }
 
   selectEntireRow(): void {
     const r = this.activeRange;
-    this.setSel({ ranges: [{ top: r.top, bottom: r.bottom, left: 0, right: MAX_COLS - 1 }], active: this.sel.active, anchor: this.sel.anchor }, false);
+    this.setSel(
+      {
+        ranges: [{ top: r.top, bottom: r.bottom, left: 0, right: MAX_COLS - 1 }],
+        active: this.sel.active,
+        anchor: this.sel.anchor,
+      },
+      false,
+    );
   }
 
   selectEntireColumn(): void {
     const r = this.activeRange;
-    this.setSel({ ranges: [{ left: r.left, right: r.right, top: 0, bottom: MAX_ROWS - 1 }], active: this.sel.active, anchor: this.sel.anchor }, false);
+    this.setSel(
+      {
+        ranges: [{ left: r.left, right: r.right, top: 0, bottom: MAX_ROWS - 1 }],
+        active: this.sel.active,
+        anchor: this.sel.anchor,
+      },
+      false,
+    );
   }
 
   /** Ctrl+Home / Ctrl+End. */
@@ -362,7 +415,11 @@ export class SheetController {
     return this.edit !== undefined;
   }
 
-  beginEdit(initial?: string, mode: EditState['mode'] = initial === undefined ? 'edit' : 'enter', source: EditState['source'] = 'cell'): void {
+  beginEdit(
+    initial?: string,
+    mode: EditState['mode'] = initial === undefined ? 'edit' : 'enter',
+    source: EditState['source'] = 'cell',
+  ): void {
     const { row, col } = this.sel.active;
     const text = initial ?? this.doc.getEditText(this.sheet, row, col);
     this.edit = { sheetId: this.sheet.id, row, col, text, caret: text.length, mode, source };
@@ -395,7 +452,12 @@ export class SheetController {
     const start = e.pointRef && e.caret === e.pointRef.end ? e.pointRef.start : e.caret;
     const end = e.pointRef && e.caret === e.pointRef.end ? e.pointRef.end : e.caret;
     const text = e.text.slice(0, start) + ref + e.text.slice(end);
-    this.edit = { ...e, text, caret: start + ref.length, pointRef: { start, end: start + ref.length } };
+    this.edit = {
+      ...e,
+      text,
+      caret: start + ref.length,
+      pointRef: { start, end: start + ref.length },
+    };
     this.emit();
   }
 
@@ -403,7 +465,8 @@ export class SheetController {
   pointMove(dir: MoveDir, extend: boolean): void {
     const e = this.edit;
     if (!e) return;
-    if (!this.pointRange) this.pointRange = { anchor: { row: e.row, col: e.col }, focus: { row: e.row, col: e.col } };
+    if (!this.pointRange)
+      this.pointRange = { anchor: { row: e.row, col: e.col }, focus: { row: e.row, col: e.col } };
     const [dr, dc] = DELTAS[dir];
     const pr = this.pointRange;
     const focus = { row: Math.max(0, pr.focus.row + dr), col: Math.max(0, pr.focus.col + dc) };
@@ -507,7 +570,11 @@ export class SheetController {
   deleteChart(id: string): void {
     const sheet = this.sheet;
     this.doc.transact('Delete Chart', () =>
-      this.doc.setSheetProp(sheet, 'charts', sheet.charts.filter((c) => c.id !== id)),
+      this.doc.setSheetProp(
+        sheet,
+        'charts',
+        sheet.charts.filter((c) => c.id !== id),
+      ),
     );
     this.selectedChart = undefined;
     this.emit();
@@ -529,13 +596,20 @@ export class SheetController {
   changeFontSize(delta: 1 | -1): void {
     const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
     const cur = this.activeStyle.size ?? 11;
-    const next = delta > 0 ? (sizes.find((s) => s > cur) ?? cur + 10) : ([...sizes].reverse().find((s) => s < cur) ?? Math.max(1, cur - 1));
+    const next =
+      delta > 0
+        ? (sizes.find((s) => s > cur) ?? cur + 10)
+        : ([...sizes].reverse().find((s) => s < cur) ?? Math.max(1, cur - 1));
     this.applyStyle({ size: next });
   }
 
   adjustDecimals(delta: 1 | -1): void {
     const { row, col } = this.sel.active;
-    const fmt = adjustDecimals(this.activeStyle.numFmt, delta, this.doc.getValue(this.sheet, row, col));
+    const fmt = adjustDecimals(
+      this.activeStyle.numFmt,
+      delta,
+      this.doc.getValue(this.sheet, row, col),
+    );
     this.applyStyle({ numFmt: fmt });
   }
 
@@ -564,7 +638,8 @@ export class SheetController {
       return undefined;
     }
     let range = this.activeRange;
-    if (isFullRows(range) || isFullCols(range)) range = this.doc.clipToUsed(this.sheet, range) ?? cellRange(range.top, range.left);
+    if (isFullRows(range) || isFullCols(range))
+      range = this.doc.clipToUsed(this.sheet, range) ?? cellRange(range.top, range.left);
     const clip = copyRange(this.doc, this.sheet, range);
     clip.cut = cut;
     this.clip = clip;
@@ -578,7 +653,12 @@ export class SheetController {
   get copySource(): CellRange | undefined {
     const c = this.clip;
     if (!c?.origin || c.origin.sheetId !== this.activeSheetId) return undefined;
-    return { top: c.origin.row, left: c.origin.col, bottom: c.origin.row + c.rows - 1, right: c.origin.col + c.cols - 1 };
+    return {
+      top: c.origin.row,
+      left: c.origin.col,
+      bottom: c.origin.row + c.rows - 1,
+      right: c.origin.col + c.cols - 1,
+    };
   }
 
   clearCopy(): void {
@@ -593,14 +673,18 @@ export class SheetController {
    */
   paste(system?: { text?: string; html?: string }, mode: PasteMode = 'all'): void {
     let clip: ClipData | undefined;
-    const ours = this.clip && (!system?.text || normalizeEol(system.text) === normalizeEol(this.clipText ?? ''));
+    const ours =
+      this.clip &&
+      (!system?.text || normalizeEol(system.text) === normalizeEol(this.clipText ?? ''));
     if (ours) clip = this.clip;
-    else if (system?.html) clip = clipFromHtml(system.html) ?? (system.text ? clipFromText(system.text) : undefined);
+    else if (system?.html)
+      clip = clipFromHtml(system.html) ?? (system.text ? clipFromText(system.text) : undefined);
     else if (system?.text) clip = clipFromText(system.text);
     if (!clip) return;
     const sheet = this.sheet;
     const target = this.activeRange;
-    const anchor = isFullRows(target) || isFullCols(target) ? cellRange(target.top, target.left) : target;
+    const anchor =
+      isFullRows(target) || isFullCols(target) ? cellRange(target.top, target.left) : target;
     this.doc.transact('Paste', () => {
       const written = pasteClip(this.doc, sheet, anchor, clip, mode);
       if (clip.cut) {
@@ -646,10 +730,22 @@ export class SheetController {
   fill(dir: 'down' | 'right' | 'up' | 'left'): void {
     const r = this.activeRange;
     let source: CellRange;
-    if (dir === 'down') source = r.top === r.bottom ? { ...r, top: r.top - 1, bottom: r.top - 1 } : { ...r, bottom: r.top };
-    else if (dir === 'up') source = r.top === r.bottom ? { ...r, top: r.top + 1, bottom: r.top + 1 } : { ...r, top: r.bottom };
-    else if (dir === 'right') source = r.left === r.right ? { ...r, left: r.left - 1, right: r.left - 1 } : { ...r, right: r.left };
-    else source = r.left === r.right ? { ...r, left: r.left + 1, right: r.left + 1 } : { ...r, left: r.right };
+    if (dir === 'down')
+      source =
+        r.top === r.bottom ? { ...r, top: r.top - 1, bottom: r.top - 1 } : { ...r, bottom: r.top };
+    else if (dir === 'up')
+      source =
+        r.top === r.bottom ? { ...r, top: r.top + 1, bottom: r.top + 1 } : { ...r, top: r.bottom };
+    else if (dir === 'right')
+      source =
+        r.left === r.right
+          ? { ...r, left: r.left - 1, right: r.left - 1 }
+          : { ...r, right: r.left };
+    else
+      source =
+        r.left === r.right
+          ? { ...r, left: r.left + 1, right: r.left + 1 }
+          : { ...r, left: r.right };
     if (source.top < 0 || source.left < 0) return;
     const target = {
       top: Math.min(source.top, r.top),
@@ -666,13 +762,19 @@ export class SheetController {
   autoSum(fn = 'SUM'): void {
     const sheet = this.sheet;
     const r = this.activeRange;
-    const isNum = (row: number, col: number) => typeof this.doc.getValue(sheet, row, col) === 'number';
+    const isNum = (row: number, col: number) =>
+      typeof this.doc.getValue(sheet, row, col) === 'number';
     if (rangeArea(r) > 1) {
       // Totals under each column of a selected block.
       const row = r.bottom + 1;
       this.doc.transact('AutoSum', () => {
         for (let col = r.left; col <= r.right; col++) {
-          this.doc.enterText(sheet, row, col, `=${fn}(${formatRange({ top: r.top, bottom: r.bottom, left: col, right: col })})`);
+          this.doc.enterText(
+            sheet,
+            row,
+            col,
+            `=${fn}(${formatRange({ top: r.top, bottom: r.bottom, left: col, right: col })})`,
+          );
         }
       });
       return;
@@ -720,7 +822,9 @@ export class SheetController {
         sheet,
         row,
         col,
-        patchStyle(sheet.styles.get(row * MAX_COLS + col), { numFmt: kind === 'date' ? 'm/d/yyyy' : 'h:mm AM/PM' }),
+        patchStyle(sheet.styles.get(row * MAX_COLS + col), {
+          numFmt: kind === 'date' ? 'm/d/yyyy' : 'h:mm AM/PM',
+        }),
       );
     });
   }
@@ -778,7 +882,11 @@ export class SheetController {
     const sheet = this.sheet;
     const f = sheet.freeze;
     let next = { rows: 0, cols: 0 };
-    if (kind === 'panes') next = f.rows || f.cols ? { rows: 0, cols: 0 } : { rows: this.sel.active.row, cols: this.sel.active.col };
+    if (kind === 'panes')
+      next =
+        f.rows || f.cols
+          ? { rows: 0, cols: 0 }
+          : { rows: this.sel.active.row, cols: this.sel.active.col };
     else if (kind === 'row') next = { rows: 1, cols: 0 };
     else if (kind === 'col') next = { rows: 0, cols: 1 };
     this.doc.transact('Freeze Panes', () => this.doc.setSheetProp(sheet, 'freeze', next));
@@ -861,5 +969,7 @@ function normalizeEol(s: string): string {
 }
 
 function quoteName(name: string): string {
-  return /^[A-Za-z_][\w.]*$/.test(name) && !/^[A-Za-z]{1,3}\d+$/.test(name) ? name : `'${name.replace(/'/g, "''")}'`;
+  return /^[A-Za-z_][\w.]*$/.test(name) && !/^[A-Za-z]{1,3}\d+$/.test(name)
+    ? name
+    : `'${name.replace(/'/g, "''")}'`;
 }

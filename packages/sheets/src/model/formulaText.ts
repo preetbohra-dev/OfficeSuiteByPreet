@@ -1,7 +1,16 @@
 import { parseRange, type CellRange } from './address';
 
 /** Colours Excel uses for references while editing a formula. */
-export const REF_COLORS = ['#3366CC', '#DC3912', '#8B3FB5', '#109618', '#D45500', '#0099C6', '#B8860B', '#DD4477'];
+export const REF_COLORS = [
+  '#3366CC',
+  '#DC3912',
+  '#8B3FB5',
+  '#109618',
+  '#D45500',
+  '#0099C6',
+  '#B8860B',
+  '#DD4477',
+];
 
 export interface RefToken {
   start: number;
@@ -77,16 +86,22 @@ export function referenceAt(text: string, caret: number): RefToken | undefined {
 
 function cycleRef(ref: string): string {
   // A1 -> $A$1 -> A$1 -> $A1 -> A1, for each part of a range.
-  return ref.replace(/(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})/g, (_m, dc: string, c: string, dr: string, r: string) => {
-    if (!dc && !dr) return `$${c}$${r}`;
-    if (dc && dr) return `${c}$${r}`;
-    if (!dc && dr) return `$${c}${r}`;
-    return `${c}${r}`;
-  });
+  return ref.replace(
+    /(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})/g,
+    (_m, dc: string, c: string, dr: string, r: string) => {
+      if (!dc && !dr) return `$${c}$${r}`;
+      if (dc && dr) return `${c}$${r}`;
+      if (!dc && dr) return `$${c}${r}`;
+      return `${c}${r}`;
+    },
+  );
 }
 
 /** F4: toggles absolute/relative on the reference at the caret. */
-export function toggleAbsolute(text: string, caret: number): { text: string; caret: number } | undefined {
+export function toggleAbsolute(
+  text: string,
+  caret: number,
+): { text: string; caret: number } | undefined {
   const ref = referenceAt(text, caret);
   if (!ref) return undefined;
   const bang = ref.text.lastIndexOf('!');
@@ -99,7 +114,10 @@ export function toggleAbsolute(text: string, caret: number): { text: string; car
 }
 
 /** Function-name prefix being typed at the caret, for autocomplete. */
-export function functionPrefixAt(text: string, caret: number): { start: number; prefix: string } | undefined {
+export function functionPrefixAt(
+  text: string,
+  caret: number,
+): { start: number; prefix: string } | undefined {
   if (!text.startsWith('=')) return undefined;
   const before = text.slice(0, caret);
   // Not inside a string literal.
@@ -114,7 +132,10 @@ export function functionPrefixAt(text: string, caret: number): { start: number; 
 }
 
 /** Innermost function call whose argument list contains the caret, and the argument index. */
-export function activeFunction(text: string, caret: number): { name: string; arg: number } | undefined {
+export function activeFunction(
+  text: string,
+  caret: number,
+): { name: string; arg: number } | undefined {
   const stack: { name: string; arg: number }[] = [];
   let inString = false;
   for (let i = 0; i < caret && i < text.length; i++) {

@@ -36,16 +36,7 @@ export type CondRule =
     };
 
 export type FilterOperator =
-  | 'eq'
-  | 'ne'
-  | 'gt'
-  | 'ge'
-  | 'lt'
-  | 'le'
-  | 'beginsWith'
-  | 'endsWith'
-  | 'contains'
-  | 'notContains';
+  'eq' | 'ne' | 'gt' | 'ge' | 'lt' | 'le' | 'beginsWith' | 'endsWith' | 'contains' | 'notContains';
 
 export interface FilterCondition {
   operator: FilterOperator;

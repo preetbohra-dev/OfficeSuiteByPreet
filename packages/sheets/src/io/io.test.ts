@@ -10,7 +10,7 @@ const r = (text: string) => parseRange(text)!.range;
 describe('xlsx round trip', () => {
   it('keeps values, formulas, styles, sizes, merges, panes, names and rules', () => {
     const doc = new SpreadsheetDocument(['Data', 'Calc']);
-    const [data, calc] = doc.sheets as [typeof doc.sheets[0], typeof doc.sheets[0]];
+    const [data, calc] = doc.sheets as [(typeof doc.sheets)[0], (typeof doc.sheets)[0]];
     doc.enterText(data, 0, 0, 'Item');
     doc.enterText(data, 0, 1, 'Price');
     doc.enterText(data, 1, 0, 'Apple');
@@ -20,8 +20,19 @@ describe('xlsx round trip', () => {
     doc.enterText(calc, 0, 0, '=SUM(Data!B2:B3)');
     doc.enterText(calc, 1, 0, '=Total*2');
     doc.defineName('Total', 'Calc!$A$1');
-    doc.applyStyle(data, [r('A1:B1')], { bold: true, fill: '#FFFF00', color: '#FF0000', hAlign: 'center' });
-    doc.applyStyle(data, [r('B2')], { numFmt: '"$"#,##0.00', font: 'Arial', size: 14, wrap: true, vAlign: 'top' });
+    doc.applyStyle(data, [r('A1:B1')], {
+      bold: true,
+      fill: '#FFFF00',
+      color: '#FF0000',
+      hAlign: 'center',
+    });
+    doc.applyStyle(data, [r('B2')], {
+      numFmt: '"$"#,##0.00',
+      font: 'Arial',
+      size: 14,
+      wrap: true,
+      vAlign: 'top',
+    });
     doc.applyBorders(data, [r('A1:B3')], 'outside');
     doc.setAxisSize(data, 'col', 0, 120);
     doc.setAxisSize(data, 'row', 4, 40);
@@ -32,15 +43,27 @@ describe('xlsx round trip', () => {
     data.tabColor = '#00B050';
     data.filter = { range: r('A1:B4'), columns: {} };
     data.condFormats = [
-      { id: 'x', ranges: [r('B2:B4')], type: 'cellIs', operator: 'gt', values: ['1'], style: { fill: '#FFC7CE', color: '#9C0006' } },
-      { id: 'y', ranges: [r('B2:B4')], type: 'colorScale', colors: ['#F8696B', '#FFEB84', '#63BE7B'] },
+      {
+        id: 'x',
+        ranges: [r('B2:B4')],
+        type: 'cellIs',
+        operator: 'gt',
+        values: ['1'],
+        style: { fill: '#FFC7CE', color: '#9C0006' },
+      },
+      {
+        id: 'y',
+        ranges: [r('B2:B4')],
+        type: 'colorScale',
+        colors: ['#F8696B', '#FFEB84', '#63BE7B'],
+      },
       { id: 'z', ranges: [r('A2:A4')], type: 'containsText', text: 'pp', style: { bold: true } },
     ];
 
     const bytes = writeWorkbook(doc, 1);
     expect(readXlsx(bytes).activeSheet).toBe(1);
     const back = readWorkbook(bytes);
-    const [d2, c2] = back.sheets as [typeof doc.sheets[0], typeof doc.sheets[0]];
+    const [d2, c2] = back.sheets as [(typeof doc.sheets)[0], (typeof doc.sheets)[0]];
     expect(back.sheets.map((s) => s.name)).toEqual(['Data', 'Calc']);
     expect(back.getValue(d2, 1, 1)).toBe(1.5);
     expect(back.getDisplay(d2, 2, 1).text).toBe('25%');
@@ -73,7 +96,11 @@ describe('xlsx round trip', () => {
     expect(d2.tabColor).toBe('#00B050');
     expect(d2.filter?.range).toEqual(r('A1:B4'));
     expect(d2.condFormats.map((c) => c.type)).toEqual(['cellIs', 'colorScale', 'containsText']);
-    expect(d2.condFormats[0]).toMatchObject({ operator: 'gt', values: ['1'], style: { fill: '#FFC7CE', color: '#9C0006' } });
+    expect(d2.condFormats[0]).toMatchObject({
+      operator: 'gt',
+      values: ['1'],
+      style: { fill: '#FFC7CE', color: '#9C0006' },
+    });
     expect(back.names.get('TOTAL')?.formula).toBe('Calc!$A$1');
     expect(back.dirty).toBe(false);
     // And it survives a second trip unchanged.

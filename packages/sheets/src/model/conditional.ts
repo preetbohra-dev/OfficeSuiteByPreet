@@ -59,7 +59,10 @@ export class ConditionalEvaluator {
     const values: Scalar[] = [];
     for (const r of rule.ranges) {
       const clipped = this.clip(r);
-      if (clipped) forEachIn(this.sheet.cells, clipped, (row, col) => values.push(this.doc.getValue(this.sheet, row, col)));
+      if (clipped)
+        forEachIn(this.sheet.cells, clipped, (row, col) =>
+          values.push(this.doc.getValue(this.sheet, row, col)),
+        );
     }
     if (rule.type === 'colorScale') {
       const nums = values.filter((v): v is number => typeof v === 'number');
@@ -158,15 +161,31 @@ export class ConditionalEvaluator {
 
 /** Highlight presets offered by the Highlight Cells Rules dialogs. */
 export const COND_PRESETS: { id: string; label: string; style: CondStyle }[] = [
-  { id: 'lightRed', label: 'Light Red Fill with Dark Red Text', style: { fill: '#FFC7CE', color: '#9C0006' } },
-  { id: 'yellow', label: 'Yellow Fill with Dark Yellow Text', style: { fill: '#FFEB9C', color: '#9C5700' } },
-  { id: 'green', label: 'Green Fill with Dark Green Text', style: { fill: '#C6EFCE', color: '#006100' } },
+  {
+    id: 'lightRed',
+    label: 'Light Red Fill with Dark Red Text',
+    style: { fill: '#FFC7CE', color: '#9C0006' },
+  },
+  {
+    id: 'yellow',
+    label: 'Yellow Fill with Dark Yellow Text',
+    style: { fill: '#FFEB9C', color: '#9C5700' },
+  },
+  {
+    id: 'green',
+    label: 'Green Fill with Dark Green Text',
+    style: { fill: '#C6EFCE', color: '#006100' },
+  },
   { id: 'redFill', label: 'Light Red Fill', style: { fill: '#FFC7CE' } },
   { id: 'redText', label: 'Red Text', style: { color: '#9C0006' } },
   { id: 'redBorder', label: 'Bold Red Text', style: { color: '#FF0000', bold: true } },
 ];
 
-export const COLOR_SCALES: { id: string; label: string; colors: [string, string] | [string, string, string] }[] = [
+export const COLOR_SCALES: {
+  id: string;
+  label: string;
+  colors: [string, string] | [string, string, string];
+}[] = [
   { id: 'gyr', label: 'Green - Yellow - Red', colors: ['#F8696B', '#FFEB84', '#63BE7B'] },
   { id: 'ryg', label: 'Red - Yellow - Green', colors: ['#63BE7B', '#FFEB84', '#F8696B'] },
   { id: 'gwr', label: 'Green - White - Red', colors: ['#F8696B', '#FCFCFF', '#63BE7B'] },

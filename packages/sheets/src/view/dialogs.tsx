@@ -1,10 +1,28 @@
 import { defaultRegistry, columnToLetters, type FunctionCategory } from '@workdeck/formula';
-import { Button, Checkbox, ColorPalette, Dialog, NumberField, Popover, Select, Tabs } from '@workdeck/ui';
+import {
+  Button,
+  Checkbox,
+  ColorPalette,
+  Dialog,
+  NumberField,
+  Popover,
+  Select,
+  Tabs,
+} from '@workdeck/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { SheetController } from '../app/controller';
 import { formatRange, parseRange, type CellRange } from '../model/address';
 import { COND_PRESETS } from '../model/conditional';
-import { filterValues, findAll, replaceIn, setColumnFilter, sortRange, type FindOptions, type FoundCell, type SortKey } from '../model/data';
+import {
+  filterValues,
+  findAll,
+  replaceIn,
+  setColumnFilter,
+  sortRange,
+  type FindOptions,
+  type FoundCell,
+  type SortKey,
+} from '../model/data';
 import {
   CATEGORY_LABELS,
   buildFormat,
@@ -16,8 +34,36 @@ import type { CellIsOperator, ColumnFilter, FilterOperator } from '../model/shee
 import type { BorderPreset } from '../model/document';
 import type { CellStyle, StylePatch } from '../model/style';
 
-export const FONTS = ['Calibri', 'Arial', 'Cambria', 'Consolas', 'Courier New', 'Georgia', 'Segoe UI', 'Tahoma', 'Times New Roman', 'Verdana'];
-export const SIZES = ['8', '9', '10', '11', '12', '14', '16', '18', '20', '22', '24', '26', '28', '36', '48', '72'];
+export const FONTS = [
+  'Calibri',
+  'Arial',
+  'Cambria',
+  'Consolas',
+  'Courier New',
+  'Georgia',
+  'Segoe UI',
+  'Tahoma',
+  'Times New Roman',
+  'Verdana',
+];
+export const SIZES = [
+  '8',
+  '9',
+  '10',
+  '11',
+  '12',
+  '14',
+  '16',
+  '18',
+  '20',
+  '22',
+  '24',
+  '26',
+  '28',
+  '36',
+  '48',
+  '72',
+];
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -30,9 +76,30 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 // ---------- Format Cells ----------
 
-const CATEGORIES: FormatCategory[] = ['general', 'number', 'currency', 'accounting', 'shortDate', 'longDate', 'time', 'percentage', 'fraction', 'scientific', 'text', 'custom'];
+const CATEGORIES: FormatCategory[] = [
+  'general',
+  'number',
+  'currency',
+  'accounting',
+  'shortDate',
+  'longDate',
+  'time',
+  'percentage',
+  'fraction',
+  'scientific',
+  'text',
+  'custom',
+];
 
-export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ctrl: SheetController; onClose(): void; initialTab?: string }) {
+export function FormatCellsDialog({
+  ctrl,
+  onClose,
+  initialTab = 'number',
+}: {
+  ctrl: SheetController;
+  onClose(): void;
+  initialTab?: string;
+}) {
   const style = ctrl.activeStyle;
   const value = ctrl.doc.getValue(ctrl.sheet, ctrl.sel.active.row, ctrl.sel.active.col);
   const [tab, setTab] = useState(initialTab);
@@ -81,7 +148,13 @@ export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ct
             label: 'Number',
             content: (
               <div className="ws-format-number">
-                <select className="ws-listbox" size={12} aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value as FormatCategory)}>
+                <select
+                  className="ws-listbox"
+                  size={12}
+                  aria-label="Category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as FormatCategory)}
+                >
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
                       {CATEGORY_LABELS[c]}
@@ -92,13 +165,33 @@ export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ct
                   <div className="ws-sample">
                     Sample: <strong>{preview}</strong>
                   </div>
-                  {['number', 'currency', 'accounting', 'percentage', 'scientific'].includes(category) && (
-                    <NumberField label="Decimal places" min={0} max={30} precision={0} value={decimals} onChange={setDecimals} />
+                  {['number', 'currency', 'accounting', 'percentage', 'scientific'].includes(
+                    category,
+                  ) && (
+                    <NumberField
+                      label="Decimal places"
+                      min={0}
+                      max={30}
+                      precision={0}
+                      value={decimals}
+                      onChange={setDecimals}
+                    />
                   )}
-                  {category === 'number' && <Checkbox label="Use 1000 Separator (,)" checked={thousands} onChange={setThousands} />}
+                  {category === 'number' && (
+                    <Checkbox
+                      label="Use 1000 Separator (,)"
+                      checked={thousands}
+                      onChange={setThousands}
+                    />
+                  )}
                   {category === 'custom' && (
                     <Field label="Type">
-                      <input className="ws-input" aria-label="Format code" value={custom} onChange={(e) => setCustom(e.target.value)} />
+                      <input
+                        className="ws-input"
+                        aria-label="Format code"
+                        value={custom}
+                        onChange={(e) => setCustom(e.target.value)}
+                      />
                     </Field>
                   )}
                 </div>
@@ -113,7 +206,9 @@ export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ct
                 <Select
                   label="Horizontal"
                   value={s.hAlign ?? 'general'}
-                  onChange={(v) => patch({ hAlign: v === 'general' ? undefined : (v as CellStyle['hAlign']) })}
+                  onChange={(v) =>
+                    patch({ hAlign: v === 'general' ? undefined : (v as CellStyle['hAlign']) })
+                  }
                   options={[
                     { value: 'general', label: 'General' },
                     { value: 'left', label: 'Left' },
@@ -125,15 +220,28 @@ export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ct
                 <Select
                   label="Vertical"
                   value={s.vAlign ?? 'bottom'}
-                  onChange={(v) => patch({ vAlign: v === 'bottom' ? undefined : (v as CellStyle['vAlign']) })}
+                  onChange={(v) =>
+                    patch({ vAlign: v === 'bottom' ? undefined : (v as CellStyle['vAlign']) })
+                  }
                   options={[
                     { value: 'top', label: 'Top' },
                     { value: 'middle', label: 'Center' },
                     { value: 'bottom', label: 'Bottom' },
                   ]}
                 />
-                <NumberField label="Indent" min={0} max={15} precision={0} value={s.indent ?? 0} onChange={(indent) => patch({ indent })} />
-                <Checkbox label="Wrap text" checked={!!s.wrap} onChange={(wrap) => patch({ wrap })} />
+                <NumberField
+                  label="Indent"
+                  min={0}
+                  max={15}
+                  precision={0}
+                  value={s.indent ?? 0}
+                  onChange={(indent) => patch({ indent })}
+                />
+                <Checkbox
+                  label="Wrap text"
+                  checked={!!s.wrap}
+                  onChange={(wrap) => patch({ wrap })}
+                />
               </div>
             ),
           },
@@ -142,15 +250,43 @@ export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ct
             label: 'Font',
             content: (
               <div className="wd-stack">
-                <Select label="Font" value={s.font ?? 'Calibri'} onChange={(font) => patch({ font: font === 'Calibri' ? undefined : font })} options={FONTS.map((f) => ({ value: f, label: f }))} />
-                <NumberField label="Size" unit="pt" min={1} max={409} precision={1} value={s.size ?? 11} onChange={(size) => patch({ size: size === 11 ? undefined : size })} />
+                <Select
+                  label="Font"
+                  value={s.font ?? 'Calibri'}
+                  onChange={(font) => patch({ font: font === 'Calibri' ? undefined : font })}
+                  options={FONTS.map((f) => ({ value: f, label: f }))}
+                />
+                <NumberField
+                  label="Size"
+                  unit="pt"
+                  min={1}
+                  max={409}
+                  precision={1}
+                  value={s.size ?? 11}
+                  onChange={(size) => patch({ size: size === 11 ? undefined : size })}
+                />
                 <Checkbox label="Bold" checked={!!s.bold} onChange={(bold) => patch({ bold })} />
-                <Checkbox label="Italic" checked={!!s.italic} onChange={(italic) => patch({ italic })} />
-                <Checkbox label="Underline" checked={!!s.underline} onChange={(underline) => patch({ underline })} />
-                <Checkbox label="Strikethrough" checked={!!s.strike} onChange={(strike) => patch({ strike })} />
+                <Checkbox
+                  label="Italic"
+                  checked={!!s.italic}
+                  onChange={(italic) => patch({ italic })}
+                />
+                <Checkbox
+                  label="Underline"
+                  checked={!!s.underline}
+                  onChange={(underline) => patch({ underline })}
+                />
+                <Checkbox
+                  label="Strikethrough"
+                  checked={!!s.strike}
+                  onChange={(strike) => patch({ strike })}
+                />
                 <div className="ws-field">
                   <span>Color</span>
-                  <ColorPalette value={s.color ?? null} onPick={(c) => patch({ color: c ?? undefined })} />
+                  <ColorPalette
+                    value={s.color ?? null}
+                    onPick={(c) => patch({ color: c ?? undefined })}
+                  />
                 </div>
               </div>
             ),
@@ -171,7 +307,13 @@ export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ct
                     ['bottomDouble', 'Bottom Double'],
                   ] as [BorderPreset, string][]
                 ).map(([id, label]) => (
-                  <Button key={id} variant={border === id ? 'primary' : 'default'} role="radio" aria-checked={border === id} onClick={() => setBorder(id)}>
+                  <Button
+                    key={id}
+                    variant={border === id ? 'primary' : 'default'}
+                    role="radio"
+                    aria-checked={border === id}
+                    onClick={() => setBorder(id)}
+                  >
                     {label}
                   </Button>
                 ))}
@@ -184,7 +326,11 @@ export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ct
             content: (
               <div className="ws-field">
                 <span>Background Color</span>
-                <ColorPalette value={s.fill ?? null} automaticLabel="No Color" onPick={(c) => patch({ fill: c ?? undefined })} />
+                <ColorPalette
+                  value={s.fill ?? null}
+                  automaticLabel="No Color"
+                  onPick={(c) => patch({ fill: c ?? undefined })}
+                />
               </div>
             ),
           },
@@ -196,7 +342,15 @@ export function FormatCellsDialog({ ctrl, onClose, initialTab = 'number' }: { ct
 
 // ---------- Sort ----------
 
-export function SortDialog({ ctrl, range, onClose }: { ctrl: SheetController; range: CellRange; onClose(): void }) {
+export function SortDialog({
+  ctrl,
+  range,
+  onClose,
+}: {
+  ctrl: SheetController;
+  range: CellRange;
+  onClose(): void;
+}) {
   const sheet = ctrl.sheet;
   const firstRowText = useMemo(() => {
     for (let c = range.left; c <= range.right; c++) {
@@ -206,7 +360,10 @@ export function SortDialog({ ctrl, range, onClose }: { ctrl: SheetController; ra
   }, [ctrl.doc, sheet, range]);
   const [header, setHeader] = useState(firstRowText);
   const [levels, setLevels] = useState<SortKey[]>([{ col: range.left }]);
-  const colName = (c: number) => (header ? ctrl.doc.getDisplay(sheet, range.top, c).text || `Column ${columnToLetters(c)}` : `Column ${columnToLetters(c)}`);
+  const colName = (c: number) =>
+    header
+      ? ctrl.doc.getDisplay(sheet, range.top, c).text || `Column ${columnToLetters(c)}`
+      : `Column ${columnToLetters(c)}`;
   const cols: number[] = [];
   for (let c = range.left; c <= Math.min(range.right, range.left + 200); c++) cols.push(c);
   return (
@@ -231,11 +388,22 @@ export function SortDialog({ ctrl, range, onClose }: { ctrl: SheetController; ra
         {levels.map((lvl, i) => (
           <div className="ws-row" key={i}>
             <span className="ws-sort-label">{i === 0 ? 'Sort by' : 'Then by'}</span>
-            <Select aria-label={`Column ${i + 1}`} value={String(lvl.col)} onChange={(v) => setLevels((l) => l.map((x, j) => (j === i ? { ...x, col: Number(v) } : x)))} options={cols.map((c) => ({ value: String(c), label: colName(c) }))} />
+            <Select
+              aria-label={`Column ${i + 1}`}
+              value={String(lvl.col)}
+              onChange={(v) =>
+                setLevels((l) => l.map((x, j) => (j === i ? { ...x, col: Number(v) } : x)))
+              }
+              options={cols.map((c) => ({ value: String(c), label: colName(c) }))}
+            />
             <Select
               aria-label={`Order ${i + 1}`}
               value={lvl.descending ? 'desc' : 'asc'}
-              onChange={(v) => setLevels((l) => l.map((x, j) => (j === i ? { ...x, descending: v === 'desc' } : x)))}
+              onChange={(v) =>
+                setLevels((l) =>
+                  l.map((x, j) => (j === i ? { ...x, descending: v === 'desc' } : x)),
+                )
+              }
               options={[
                 { value: 'asc', label: 'A to Z / Smallest to Largest' },
                 { value: 'desc', label: 'Z to A / Largest to Smallest' },
@@ -250,7 +418,15 @@ export function SortDialog({ ctrl, range, onClose }: { ctrl: SheetController; ra
 
 // ---------- Find & Replace ----------
 
-export function FindDialog({ ctrl, replace, onClose }: { ctrl: SheetController; replace: boolean; onClose(): void }) {
+export function FindDialog({
+  ctrl,
+  replace,
+  onClose,
+}: {
+  ctrl: SheetController;
+  replace: boolean;
+  onClose(): void;
+}) {
   const [tab, setTab] = useState(replace ? 'replace' : 'find');
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
@@ -267,14 +443,23 @@ export function FindDialog({ ctrl, replace, onClose }: { ctrl: SheetController; 
       return;
     }
     const a = ctrl.sel.active;
-    const after = found.find((f) => f.row > a.row || (f.row === a.row && f.col > a.col)) ?? found[0]!;
+    const after =
+      found.find((f) => f.row > a.row || (f.row === a.row && f.col > a.col)) ?? found[0]!;
     ctrl.select(after);
     setStatus('');
   };
   const options = (
     <div className="ws-row">
-      <Checkbox label="Match case" checked={!!opts.matchCase} onChange={(matchCase) => setOpts({ ...opts, matchCase })} />
-      <Checkbox label="Match entire cell contents" checked={!!opts.wholeCell} onChange={(wholeCell) => setOpts({ ...opts, wholeCell })} />
+      <Checkbox
+        label="Match case"
+        checked={!!opts.matchCase}
+        onChange={(matchCase) => setOpts({ ...opts, matchCase })}
+      />
+      <Checkbox
+        label="Match entire cell contents"
+        checked={!!opts.wholeCell}
+        onChange={(wholeCell) => setOpts({ ...opts, wholeCell })}
+      />
       <Select
         aria-label="Look in"
         value={opts.lookIn ?? 'formulas'}
@@ -298,7 +483,10 @@ export function FindDialog({ ctrl, replace, onClose }: { ctrl: SheetController; 
             <>
               <Button
                 onClick={() => {
-                  const n = replaceIn(ctrl.doc, sheet, all(), query, replacement, { ...opts, lookIn: 'formulas' });
+                  const n = replaceIn(ctrl.doc, sheet, all(), query, replacement, {
+                    ...opts,
+                    lookIn: 'formulas',
+                  });
                   setStatus(`All done. We made ${n} replacement${n === 1 ? '' : 's'}.`);
                 }}
               >
@@ -307,7 +495,10 @@ export function FindDialog({ ctrl, replace, onClose }: { ctrl: SheetController; 
               <Button
                 onClick={() => {
                   const a = ctrl.sel.active;
-                  replaceIn(ctrl.doc, sheet, [a], query, replacement, { ...opts, lookIn: 'formulas' });
+                  replaceIn(ctrl.doc, sheet, [a], query, replacement, {
+                    ...opts,
+                    lookIn: 'formulas',
+                  });
                   next();
                 }}
               >
@@ -334,7 +525,14 @@ export function FindDialog({ ctrl, replace, onClose }: { ctrl: SheetController; 
             content: (
               <div className="wd-stack">
                 <Field label="Find what">
-                  <input className="ws-input" aria-label="Find what" value={query} autoFocus onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), next())} />
+                  <input
+                    className="ws-input"
+                    aria-label="Find what"
+                    value={query}
+                    autoFocus
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), next())}
+                  />
                 </Field>
                 {options}
               </div>
@@ -346,10 +544,20 @@ export function FindDialog({ ctrl, replace, onClose }: { ctrl: SheetController; 
             content: (
               <div className="wd-stack">
                 <Field label="Find what">
-                  <input className="ws-input" aria-label="Find what" value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <input
+                    className="ws-input"
+                    aria-label="Find what"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
                 </Field>
                 <Field label="Replace with">
-                  <input className="ws-input" aria-label="Replace with" value={replacement} onChange={(e) => setReplacement(e.target.value)} />
+                  <input
+                    className="ws-input"
+                    aria-label="Replace with"
+                    value={replacement}
+                    onChange={(e) => setReplacement(e.target.value)}
+                  />
                 </Field>
                 {options}
               </div>
@@ -363,7 +571,8 @@ export function FindDialog({ ctrl, replace, onClose }: { ctrl: SheetController; 
           {results.slice(0, 500).map((f) => (
             <li key={`${f.row}:${f.col}`}>
               <button type="button" onClick={() => ctrl.select(f)}>
-                {formatRange({ top: f.row, left: f.col, bottom: f.row, right: f.col })} — {ctrl.doc.getDisplay(sheet, f.row, f.col).text}
+                {formatRange({ top: f.row, left: f.col, bottom: f.row, right: f.col })} —{' '}
+                {ctrl.doc.getDisplay(sheet, f.row, f.col).text}
               </button>
             </li>
           ))}
@@ -393,7 +602,12 @@ export function GoToDialog({ ctrl, onClose }: { ctrl: SheetController; onClose()
     >
       <div className="wd-stack">
         {ctrl.doc.names.size > 0 && (
-          <select className="ws-listbox" size={5} aria-label="Go to" onChange={(e) => setRef(e.target.value)}>
+          <select
+            className="ws-listbox"
+            size={5}
+            aria-label="Go to"
+            onChange={(e) => setRef(e.target.value)}
+          >
             {[...ctrl.doc.names.values()].map((n) => (
               <option key={n.name} value={n.name}>
                 {n.name}
@@ -402,7 +616,13 @@ export function GoToDialog({ ctrl, onClose }: { ctrl: SheetController; onClose()
           </select>
         )}
         <Field label="Reference">
-          <input className="ws-input" aria-label="Reference" autoFocus value={ref} onChange={(e) => setRef(e.target.value)} />
+          <input
+            className="ws-input"
+            aria-label="Reference"
+            autoFocus
+            value={ref}
+            onChange={(e) => setRef(e.target.value)}
+          />
         </Field>
         {error && <p role="alert">{error}</p>}
       </div>
@@ -414,11 +634,19 @@ export function GoToDialog({ ctrl, onClose }: { ctrl: SheetController; onClose()
 
 export function NameManagerDialog({ ctrl, onClose }: { ctrl: SheetController; onClose(): void }) {
   const [name, setName] = useState('');
-  const [refers, setRefers] = useState(`=${quote(ctrl.sheet.name)}!${formatRange(ctrl.activeRange, true)}`);
+  const [refers, setRefers] = useState(
+    `=${quote(ctrl.sheet.name)}!${formatRange(ctrl.activeRange, true)}`,
+  );
   const [error, setError] = useState('');
   const [, force] = useState(0);
   return (
-    <Dialog open title="Name Manager" width={560} onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+    <Dialog
+      open
+      title="Name Manager"
+      width={560}
+      onClose={onClose}
+      footer={<Button onClick={onClose}>Close</Button>}
+    >
       <div className="wd-stack">
         <table className="ws-table">
           <thead>
@@ -452,8 +680,19 @@ export function NameManagerDialog({ ctrl, onClose }: { ctrl: SheetController; on
           </tbody>
         </table>
         <div className="ws-row">
-          <input className="ws-input" aria-label="New name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="ws-input" aria-label="Refers to" value={refers} onChange={(e) => setRefers(e.target.value)} />
+          <input
+            className="ws-input"
+            aria-label="New name"
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <input
+            className="ws-input"
+            aria-label="Refers to"
+            value={refers}
+            onChange={(e) => setRefers(e.target.value)}
+          />
           <Button
             onClick={() => {
               const err = ctrl.doc.defineName(name.trim(), refers);
@@ -475,12 +714,15 @@ function nameValue(ctrl: SheetController, formula: string): string {
   if (!p) return '';
   const s = p.sheet ? ctrl.doc.getSheet(p.sheet) : ctrl.sheet;
   if (!s) return '#REF!';
-  if (p.range.top === p.range.bottom && p.range.left === p.range.right) return ctrl.doc.getDisplay(s, p.range.top, p.range.left).text;
+  if (p.range.top === p.range.bottom && p.range.left === p.range.right)
+    return ctrl.doc.getDisplay(s, p.range.top, p.range.left).text;
   return '{…}';
 }
 
 function quote(name: string): string {
-  return /^[A-Za-z_][\w.]*$/.test(name) && !/^[A-Za-z]{1,3}\d+$/.test(name) ? name : `'${name.replace(/'/g, "''")}'`;
+  return /^[A-Za-z_][\w.]*$/.test(name) && !/^[A-Za-z]{1,3}\d+$/.test(name)
+    ? name
+    : `'${name.replace(/'/g, "''")}'`;
 }
 
 // ---------- Conditional formatting rule ----------
@@ -499,7 +741,15 @@ const COND_TITLES: Record<CondDialogKind, string> = {
   duplicate: 'Duplicate Values',
 };
 
-export function CondRuleDialog({ ctrl, kind, onClose }: { ctrl: SheetController; kind: CondDialogKind; onClose(): void }) {
+export function CondRuleDialog({
+  ctrl,
+  kind,
+  onClose,
+}: {
+  ctrl: SheetController;
+  kind: CondDialogKind;
+  onClose(): void;
+}) {
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [preset, setPreset] = useState(COND_PRESETS[0]!.id);
@@ -528,7 +778,9 @@ export function CondRuleDialog({ ctrl, kind, onClose }: { ctrl: SheetController;
                   values: (kind === 'between' ? [a, b] : [a]) as [string] | [string, string],
                   style,
                 };
-        ctrl.doc.transact('Conditional Formatting', () => ctrl.doc.setSheetProp(sheet, 'condFormats', [...sheet.condFormats, rule]));
+        ctrl.doc.transact('Conditional Formatting', () =>
+          ctrl.doc.setSheetProp(sheet, 'condFormats', [...sheet.condFormats, rule]),
+        );
         onClose();
       }}
     >
@@ -545,16 +797,32 @@ export function CondRuleDialog({ ctrl, kind, onClose }: { ctrl: SheetController;
           />
         ) : (
           <div className="ws-row">
-            <input className="ws-input" aria-label="Value" autoFocus value={a} onChange={(e) => setA(e.target.value)} />
+            <input
+              className="ws-input"
+              aria-label="Value"
+              autoFocus
+              value={a}
+              onChange={(e) => setA(e.target.value)}
+            />
             {kind === 'between' && (
               <>
                 <span>and</span>
-                <input className="ws-input" aria-label="Second value" value={b} onChange={(e) => setB(e.target.value)} />
+                <input
+                  className="ws-input"
+                  aria-label="Second value"
+                  value={b}
+                  onChange={(e) => setB(e.target.value)}
+                />
               </>
             )}
           </div>
         )}
-        <Select label="with" value={preset} onChange={setPreset} options={COND_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />
+        <Select
+          label="with"
+          value={preset}
+          onChange={setPreset}
+          options={COND_PRESETS.map((p) => ({ value: p.id, label: p.label }))}
+        />
       </div>
     </Dialog>
   );
@@ -562,7 +830,15 @@ export function CondRuleDialog({ ctrl, kind, onClose }: { ctrl: SheetController;
 
 // ---------- Insert / Delete cells ----------
 
-export function ShiftDialog({ ctrl, mode, onClose }: { ctrl: SheetController; mode: 'insert' | 'delete'; onClose(): void }) {
+export function ShiftDialog({
+  ctrl,
+  mode,
+  onClose,
+}: {
+  ctrl: SheetController;
+  mode: 'insert' | 'delete';
+  onClose(): void;
+}) {
   const [choice, setChoice] = useState(mode === 'insert' ? 'cellsDown' : 'cellsUp');
   const options =
     mode === 'insert'
@@ -593,7 +869,12 @@ export function ShiftDialog({ ctrl, mode, onClose }: { ctrl: SheetController; mo
       <div className="wd-stack" role="radiogroup">
         {options.map((o) => (
           <label key={o.value} className="wd-checkbox">
-            <input type="radio" name="shift" checked={choice === o.value} onChange={() => setChoice(o.value)} />
+            <input
+              type="radio"
+              name="shift"
+              checked={choice === o.value}
+              onChange={() => setChoice(o.value)}
+            />
             <span>{o.label}</span>
           </label>
         ))}
@@ -604,11 +885,23 @@ export function ShiftDialog({ ctrl, mode, onClose }: { ctrl: SheetController; mo
 
 // ---------- Row height / column width ----------
 
-export function SizeDialog({ ctrl, axis, onClose }: { ctrl: SheetController; axis: 'row' | 'col'; onClose(): void }) {
+export function SizeDialog({
+  ctrl,
+  axis,
+  onClose,
+}: {
+  ctrl: SheetController;
+  axis: 'row' | 'col';
+  onClose(): void;
+}) {
   const a = axis === 'row' ? ctrl.sheet.rows : ctrl.sheet.cols;
   const i = axis === 'row' ? ctrl.sel.active.row : ctrl.sel.active.col;
   // Rows in points, columns in characters, like Excel.
-  const [v, setV] = useState(axis === 'row' ? Math.round(a.size(i) * 0.75 * 4) / 4 : Math.round(((a.size(i) - 5) / 7) * 100) / 100);
+  const [v, setV] = useState(
+    axis === 'row'
+      ? Math.round(a.size(i) * 0.75 * 4) / 4
+      : Math.round(((a.size(i) - 5) / 7) * 100) / 100,
+  );
   return (
     <Dialog
       open
@@ -620,7 +913,13 @@ export function SizeDialog({ ctrl, axis, onClose }: { ctrl: SheetController; axi
         onClose();
       }}
     >
-      <NumberField label={axis === 'row' ? 'Row height' : 'Column width'} min={0} max={axis === 'row' ? 409 : 255} value={v} onChange={setV} />
+      <NumberField
+        label={axis === 'row' ? 'Row height' : 'Column width'}
+        min={0}
+        max={axis === 'row' ? 409 : 255}
+        value={v}
+        onChange={setV}
+      />
     </Dialog>
   );
 }
@@ -638,10 +937,24 @@ const CATEGORY_NAMES: Record<FunctionCategory, string> = {
 };
 export { CATEGORY_NAMES };
 
-export function InsertFunctionDialog({ ctrl, onClose }: { ctrl: SheetController; onClose(): void }) {
+export function InsertFunctionDialog({
+  ctrl,
+  onClose,
+}: {
+  ctrl: SheetController;
+  onClose(): void;
+}) {
   const [cat, setCat] = useState<string>('all');
   const [q, setQ] = useState('');
-  const list = defaultRegistry.list().filter((d) => (cat === 'all' || d.category === cat) && (!q || d.name.includes(q.toUpperCase()) || d.description.toLowerCase().includes(q.toLowerCase())));
+  const list = defaultRegistry
+    .list()
+    .filter(
+      (d) =>
+        (cat === 'all' || d.category === cat) &&
+        (!q ||
+          d.name.includes(q.toUpperCase()) ||
+          d.description.toLowerCase().includes(q.toLowerCase())),
+    );
   const [pick, setPick] = useState(list[0]?.name ?? 'SUM');
   const def = defaultRegistry.get(pick);
   return (
@@ -656,14 +969,29 @@ export function InsertFunctionDialog({ ctrl, onClose }: { ctrl: SheetController;
       }}
     >
       <div className="wd-stack">
-        <input className="ws-input" aria-label="Search for a function" placeholder="Search for a function" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input
+          className="ws-input"
+          aria-label="Search for a function"
+          placeholder="Search for a function"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
         <Select
           label="Category"
           value={cat}
           onChange={setCat}
-          options={[{ value: 'all', label: 'All' }, ...Object.entries(CATEGORY_NAMES).map(([value, label]) => ({ value, label }))]}
+          options={[
+            { value: 'all', label: 'All' },
+            ...Object.entries(CATEGORY_NAMES).map(([value, label]) => ({ value, label })),
+          ]}
         />
-        <select className="ws-listbox" size={8} aria-label="Functions" value={pick} onChange={(e) => setPick(e.target.value)}>
+        <select
+          className="ws-listbox"
+          size={8}
+          aria-label="Functions"
+          value={pick}
+          onChange={(e) => setPick(e.target.value)}
+        >
           {list.map((d) => (
             <option key={d.name} value={d.name}>
               {d.name}
@@ -686,7 +1014,17 @@ export function InsertFunctionDialog({ ctrl, onClose }: { ctrl: SheetController;
 
 // ---------- Messages ----------
 
-export function MessageDialog({ title, message, onClose, onOk }: { title: string; message: string; onClose(): void; onOk?(): void }) {
+export function MessageDialog({
+  title,
+  message,
+  onClose,
+  onOk,
+}: {
+  title: string;
+  message: string;
+  onClose(): void;
+  onOk?(): void;
+}) {
   return (
     <Dialog
       open
@@ -697,7 +1035,13 @@ export function MessageDialog({ title, message, onClose, onOk }: { title: string
         onOk?.();
         onClose();
       }}
-      footer={onOk ? undefined : <Button variant="primary" onClick={onClose}>OK</Button>}
+      footer={
+        onOk ? undefined : (
+          <Button variant="primary" onClick={onClose}>
+            OK
+          </Button>
+        )
+      }
     >
       <p>{message}</p>
     </Dialog>
@@ -719,21 +1063,58 @@ const TEXT_OPS: { value: FilterOperator; label: string }[] = [
   { value: 'notContains', label: 'does not contain' },
 ];
 
-export function FilterMenu({ ctrl, col, anchor, onClose }: { ctrl: SheetController; col: number; anchor: HTMLElement; onClose(): void }) {
+export function FilterMenu({
+  ctrl,
+  col,
+  anchor,
+  onClose,
+}: {
+  ctrl: SheetController;
+  col: number;
+  anchor: HTMLElement;
+  onClose(): void;
+}) {
   const sheet = ctrl.sheet;
   const f = sheet.filter!;
   const range = f.range;
   const current = f.columns[col];
-  const { values, blanks } = useMemo(() => filterValues(ctrl.doc, sheet, { ...range, bottom: Math.max(range.bottom, ctrl.doc.usedRange(sheet)?.bottom ?? range.bottom) }, col), [ctrl.doc, sheet, range, col]);
-  const [checked, setChecked] = useState<Set<string>>(() => new Set(current?.kind === 'values' ? current.values : values));
+  const { values, blanks } = useMemo(
+    () =>
+      filterValues(
+        ctrl.doc,
+        sheet,
+        {
+          ...range,
+          bottom: Math.max(range.bottom, ctrl.doc.usedRange(sheet)?.bottom ?? range.bottom),
+        },
+        col,
+      ),
+    [ctrl.doc, sheet, range, col],
+  );
+  const [checked, setChecked] = useState<Set<string>>(
+    () => new Set(current?.kind === 'values' ? current.values : values),
+  );
   const [blankOn, setBlankOn] = useState(current?.kind === 'values' ? current.blanks : true);
   const [search, setSearch] = useState('');
-  const [op, setOp] = useState<FilterOperator>(current?.kind === 'condition' ? current.conditions[0]!.operator : 'contains');
-  const [opValue, setOpValue] = useState(current?.kind === 'condition' ? current.conditions[0]!.value : '');
+  const [op, setOp] = useState<FilterOperator>(
+    current?.kind === 'condition' ? current.conditions[0]!.operator : 'contains',
+  );
+  const [opValue, setOpValue] = useState(
+    current?.kind === 'condition' ? current.conditions[0]!.value : '',
+  );
   const shown = values.filter((v) => v.toLowerCase().includes(search.toLowerCase()));
   const all = shown.every((v) => checked.has(v)) && blankOn;
   const sortBy = (descending: boolean) => {
-    sortRange(ctrl.doc, sheet, { ...range, bottom: Math.max(range.bottom, ctrl.doc.usedRange(sheet)?.bottom ?? range.bottom) }, [{ col, descending }], true);
+    sortRange(
+      ctrl.doc,
+      sheet,
+      {
+        ...range,
+        bottom: Math.max(range.bottom, ctrl.doc.usedRange(sheet)?.bottom ?? range.bottom),
+      },
+      [{ col, descending }],
+      true,
+    );
     onClose();
   };
   const apply = (criteria: ColumnFilter | undefined) => {
@@ -741,7 +1122,14 @@ export function FilterMenu({ ctrl, col, anchor, onClose }: { ctrl: SheetControll
     onClose();
   };
   return (
-    <Popover anchor={anchor} open onClose={onClose} placement="bottom-end" className="ws-filter-menu" aria-label="Filter">
+    <Popover
+      anchor={anchor}
+      open
+      onClose={onClose}
+      placement="bottom-end"
+      className="ws-filter-menu"
+      aria-label="Filter"
+    >
       <div className="ws-filter">
         <button type="button" className="ws-filter-item" onClick={() => sortBy(false)}>
           Sort A to Z
@@ -749,23 +1137,61 @@ export function FilterMenu({ ctrl, col, anchor, onClose }: { ctrl: SheetControll
         <button type="button" className="ws-filter-item" onClick={() => sortBy(true)}>
           Sort Z to A
         </button>
-        <button type="button" className="ws-filter-item" disabled={!current} onClick={() => apply(undefined)}>
+        <button
+          type="button"
+          className="ws-filter-item"
+          disabled={!current}
+          onClick={() => apply(undefined)}
+        >
           Clear Filter
         </button>
         <div className="ws-filter-cond">
-          <select aria-label="Condition" value={op} onChange={(e) => setOp(e.target.value as FilterOperator)}>
+          <select
+            aria-label="Condition"
+            value={op}
+            onChange={(e) => setOp(e.target.value as FilterOperator)}
+          >
             {TEXT_OPS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
             ))}
           </select>
-          <input className="ws-input" aria-label="Condition value" value={opValue} onChange={(e) => setOpValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && opValue && apply({ kind: 'condition', conditions: [{ operator: op, value: opValue }], join: 'and' })} />
-          <Button disabled={!opValue} onClick={() => apply({ kind: 'condition', conditions: [{ operator: op, value: opValue }], join: 'and' })}>
+          <input
+            className="ws-input"
+            aria-label="Condition value"
+            value={opValue}
+            onChange={(e) => setOpValue(e.target.value)}
+            onKeyDown={(e) =>
+              e.key === 'Enter' &&
+              opValue &&
+              apply({
+                kind: 'condition',
+                conditions: [{ operator: op, value: opValue }],
+                join: 'and',
+              })
+            }
+          />
+          <Button
+            disabled={!opValue}
+            onClick={() =>
+              apply({
+                kind: 'condition',
+                conditions: [{ operator: op, value: opValue }],
+                join: 'and',
+              })
+            }
+          >
             Apply
           </Button>
         </div>
-        <input className="ws-input" aria-label="Search values" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input
+          className="ws-input"
+          aria-label="Search values"
+          placeholder="Search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
         <div className="ws-filter-list">
           <Checkbox
             label="(Select All)"
@@ -796,7 +1222,11 @@ export function FilterMenu({ ctrl, col, anchor, onClose }: { ctrl: SheetControll
           <Button
             variant="primary"
             onClick={() =>
-              apply(checked.size === values.length && (blankOn || !blanks) ? undefined : { kind: 'values', values: [...checked], blanks: blankOn })
+              apply(
+                checked.size === values.length && (blankOn || !blanks)
+                  ? undefined
+                  : { kind: 'values', values: [...checked], blanks: blankOn },
+              )
             }
           >
             OK

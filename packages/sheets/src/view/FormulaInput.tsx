@@ -77,7 +77,18 @@ function signature(def: FunctionDef, arg: number): ReactNode {
  * shows the argument hint. Used for both the in-cell editor and the formula bar.
  */
 export const FormulaInput = forwardRef<FormulaInputHandle, FormulaInputProps>(function FormulaInput(
-  { ctrl, source, className, style, idleText = '', onKey, onIdleInput, onFocus, ariaLabel, children },
+  {
+    ctrl,
+    source,
+    className,
+    style,
+    idleText = '',
+    onKey,
+    onIdleInput,
+    onFocus,
+    ariaLabel,
+    children,
+  },
   ref,
 ) {
   const area = useRef<HTMLTextAreaElement>(null);
@@ -106,7 +117,8 @@ export const FormulaInput = forwardRef<FormulaInputHandle, FormulaInputProps>(fu
 
   const prefix = mine && edit ? functionPrefixAt(edit.text, edit.caret) : undefined;
   const items = prefix ? defaultRegistry.complete(prefix.prefix).slice(0, 10) : [];
-  const fn = mine && edit && edit.text.startsWith('=') ? activeFunction(edit.text, edit.caret) : undefined;
+  const fn =
+    mine && edit && edit.text.startsWith('=') ? activeFunction(edit.text, edit.caret) : undefined;
   const fnDef = fn ? defaultRegistry.get(fn.name) : undefined;
   useEffect(() => setPick(0), [prefix?.prefix]);
 
@@ -201,7 +213,9 @@ export const FormulaInput = forwardRef<FormulaInputHandle, FormulaInputProps>(fu
           ))}
         </ul>
       )}
-      {mine && !items.length && fnDef && <div className="ws-fhint">{signature(fnDef, fn!.arg)}</div>}
+      {mine && !items.length && fnDef && (
+        <div className="ws-fhint">{signature(fnDef, fn!.arg)}</div>
+      )}
       {children}
     </div>
   );

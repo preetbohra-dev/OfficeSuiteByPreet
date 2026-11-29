@@ -34,7 +34,11 @@ export function SheetTabs({ ctrl, onError, onConfirm }: SheetTabsProps) {
   const menuItems = (id: number): MenuItemDef[] => {
     const index = doc.sheets.findIndex((s) => s.id === id);
     return [
-      { id: 'insert', label: 'Insert', onSelect: () => ctrl.setSheet(doc.addSheet(undefined, index + 1).id) },
+      {
+        id: 'insert',
+        label: 'Insert',
+        onSelect: () => ctrl.setSheet(doc.addSheet(undefined, index + 1).id),
+      },
       {
         id: 'delete',
         label: 'Delete',
@@ -46,7 +50,8 @@ export function SheetTabs({ ctrl, onError, onConfirm }: SheetTabsProps) {
             doc.deleteSheet(s);
             ctrl.setSheet(doc.sheets[Math.max(0, index - 1)]!.id);
           };
-          if (s.cells.size) onConfirm(`Sheet "${s.name}" will be permanently deleted. Continue?`, remove);
+          if (s.cells.size)
+            onConfirm(`Sheet "${s.name}" will be permanently deleted. Continue?`, remove);
           else remove();
         },
       },
@@ -59,25 +64,49 @@ export function SheetTabs({ ctrl, onError, onConfirm }: SheetTabsProps) {
           if (s) ctrl.setSheet(doc.duplicateSheet(s).id);
         },
       },
-      { id: 'left', label: 'Move Left', disabled: index <= 0, onSelect: () => doc.moveSheet(index, index - 1) },
-      { id: 'right', label: 'Move Right', disabled: index >= doc.sheets.length - 1, onSelect: () => doc.moveSheet(index, index + 1) },
+      {
+        id: 'left',
+        label: 'Move Left',
+        disabled: index <= 0,
+        onSelect: () => doc.moveSheet(index, index - 1),
+      },
+      {
+        id: 'right',
+        label: 'Move Right',
+        disabled: index >= doc.sheets.length - 1,
+        onSelect: () => doc.moveSheet(index, index + 1),
+      },
       { type: 'separator' },
-      { id: 'color', label: 'Tab Color…', onSelect: () => menu && setColorFor({ id, anchor: menu.anchor }) },
+      {
+        id: 'color',
+        label: 'Tab Color…',
+        onSelect: () => menu && setColorFor({ id, anchor: menu.anchor }),
+      },
     ];
   };
 
   return (
     <div className="ws-tabs" role="tablist" aria-label="Sheets">
-      <button type="button" className="ws-tab-nav" aria-label="Previous sheet" onClick={() => {
-        const i = doc.sheets.findIndex((s) => s.id === ctrl.activeSheetId);
-        if (i > 0) ctrl.setSheet(doc.sheets[i - 1]!.id);
-      }}>
+      <button
+        type="button"
+        className="ws-tab-nav"
+        aria-label="Previous sheet"
+        onClick={() => {
+          const i = doc.sheets.findIndex((s) => s.id === ctrl.activeSheetId);
+          if (i > 0) ctrl.setSheet(doc.sheets[i - 1]!.id);
+        }}
+      >
         ‹
       </button>
-      <button type="button" className="ws-tab-nav" aria-label="Next sheet" onClick={() => {
-        const i = doc.sheets.findIndex((s) => s.id === ctrl.activeSheetId);
-        if (i < doc.sheets.length - 1) ctrl.setSheet(doc.sheets[i + 1]!.id);
-      }}>
+      <button
+        type="button"
+        className="ws-tab-nav"
+        aria-label="Next sheet"
+        onClick={() => {
+          const i = doc.sheets.findIndex((s) => s.id === ctrl.activeSheetId);
+          if (i < doc.sheets.length - 1) ctrl.setSheet(doc.sheets[i + 1]!.id);
+        }}
+      >
         ›
       </button>
       <div className="ws-tab-list">
@@ -99,7 +128,8 @@ export function SheetTabs({ ctrl, onError, onConfirm }: SheetTabsProps) {
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                if (dragFrom.current !== undefined && dragFrom.current !== i) doc.moveSheet(dragFrom.current, i);
+                if (dragFrom.current !== undefined && dragFrom.current !== i)
+                  doc.moveSheet(dragFrom.current, i);
                 dragFrom.current = undefined;
               }}
               onClick={() => {

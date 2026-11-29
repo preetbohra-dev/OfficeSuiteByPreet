@@ -15,7 +15,10 @@ export interface FormulaBarProps {
 export function FormulaBar({ ctrl, onError, onInsertFunction, focusGrid }: FormulaBarProps) {
   const { active } = ctrl.sel;
   const range = ctrl.activeRange;
-  const name = rangeArea(range) > 1 && !ctrl.edit ? formatRange(range) : formatRange({ top: active.row, left: active.col, bottom: active.row, right: active.col });
+  const name =
+    rangeArea(range) > 1 && !ctrl.edit
+      ? formatRange(range)
+      : formatRange({ top: active.row, left: active.col, bottom: active.row, right: active.col });
   const [box, setBox] = useState(name);
   const [focused, setFocused] = useState(false);
   useEffect(() => {
@@ -32,12 +35,26 @@ export function FormulaBar({ ctrl, onError, onInsertFunction, focusGrid }: Formu
       return true;
     }
     if (e.key === 'Enter' && e.altKey) {
-      ctrl.setEditText(edit.text.slice(0, edit.caret) + '\n' + edit.text.slice(edit.caret), edit.caret + 1);
+      ctrl.setEditText(
+        edit.text.slice(0, edit.caret) + '\n' + edit.text.slice(edit.caret),
+        edit.caret + 1,
+      );
       return true;
     }
     if (e.key === 'Enter' || e.key === 'Tab') {
       const mod = e.ctrlKey || e.metaKey;
-      const err = ctrl.commitEdit(e.key === 'Tab' ? (e.shiftKey ? 'left' : 'right') : mod ? 'none' : e.shiftKey ? 'up' : 'down', mod);
+      const err = ctrl.commitEdit(
+        e.key === 'Tab'
+          ? e.shiftKey
+            ? 'left'
+            : 'right'
+          : mod
+            ? 'none'
+            : e.shiftKey
+              ? 'up'
+              : 'down',
+        mod,
+      );
       if (err) onError(err);
       else focusGrid();
       return true;
@@ -68,7 +85,10 @@ export function FormulaBar({ ctrl, onError, onInsertFunction, focusGrid }: Formu
             if (ctrl.goTo(text)) focusGrid();
             else if (/^[A-Za-z_][\w.]*$/.test(text)) {
               // Typing a new name defines it for the selection, like Excel.
-              const err = ctrl.doc.defineName(text, `${quote(ctrl.sheet.name)}!${formatRange(ctrl.activeRange, true)}`);
+              const err = ctrl.doc.defineName(
+                text,
+                `${quote(ctrl.sheet.name)}!${formatRange(ctrl.activeRange, true)}`,
+              );
               if (err) onError(err);
               else focusGrid();
             } else onError('Reference isn’t valid.');
@@ -85,17 +105,40 @@ export function FormulaBar({ ctrl, onError, onInsertFunction, focusGrid }: Formu
         ))}
       </datalist>
       <div className="ws-fbar-buttons">
-        <button type="button" aria-label="Cancel" title="Cancel" disabled={!ctrl.edit} onMouseDown={(e) => e.preventDefault()} onClick={() => { ctrl.cancelEdit(); focusGrid(); }}>
+        <button
+          type="button"
+          aria-label="Cancel"
+          title="Cancel"
+          disabled={!ctrl.edit}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            ctrl.cancelEdit();
+            focusGrid();
+          }}
+        >
           ✕
         </button>
-        <button type="button" aria-label="Enter" title="Enter" disabled={!ctrl.edit} onMouseDown={(e) => e.preventDefault()} onClick={() => {
-          const err = ctrl.commitEdit('none');
-          if (err) onError(err);
-          else focusGrid();
-        }}>
+        <button
+          type="button"
+          aria-label="Enter"
+          title="Enter"
+          disabled={!ctrl.edit}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            const err = ctrl.commitEdit('none');
+            if (err) onError(err);
+            else focusGrid();
+          }}
+        >
           ✓
         </button>
-        <button type="button" aria-label="Insert Function" title="Insert Function" className="ws-fx" onClick={onInsertFunction}>
+        <button
+          type="button"
+          aria-label="Insert Function"
+          title="Insert Function"
+          className="ws-fx"
+          onClick={onInsertFunction}
+        >
           <i>fx</i>
         </button>
       </div>
@@ -118,5 +161,7 @@ export function FormulaBar({ ctrl, onError, onInsertFunction, focusGrid }: Formu
 }
 
 function quote(name: string): string {
-  return /^[A-Za-z_][\w.]*$/.test(name) && !/^[A-Za-z]{1,3}\d+$/.test(name) ? name : `'${name.replace(/'/g, "''")}'`;
+  return /^[A-Za-z_][\w.]*$/.test(name) && !/^[A-Za-z]{1,3}\d+$/.test(name)
+    ? name
+    : `'${name.replace(/'/g, "''")}'`;
 }

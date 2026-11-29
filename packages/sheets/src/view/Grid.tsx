@@ -1,13 +1,41 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import type { MoveDir, SheetController } from '../app/controller';
-import { MAX_COLS, MAX_ROWS, isFullCols, isFullRows, keyCol, keyRow, rangeOf, type CellPos, type CellRange } from '../model/address';
+import {
+  MAX_COLS,
+  MAX_ROWS,
+  isFullCols,
+  isFullRows,
+  keyCol,
+  keyRow,
+  rangeOf,
+  type CellPos,
+  type CellRange,
+} from '../model/address';
 import { chartData } from '../model/chart';
 import { scanReferences } from '../model/formulaText';
 import type { ChartModel } from '../model/sheet';
 import { cssFont, ptToPx, DEFAULT_SIZE } from '../model/style';
 import { ChartView } from './ChartView';
 import { FormulaInput, type FormulaInputHandle } from './FormulaInput';
-import { colX, hitTest, makeViewport, rangeRect, rowY, scrollToReveal, type Hit, type Viewport } from './geometry';
+import {
+  colX,
+  hitTest,
+  makeViewport,
+  rangeRect,
+  rowY,
+  scrollToReveal,
+  type Hit,
+  type Viewport,
+} from './geometry';
 import { contentHeight, contentWidth, filterButtonRect, renderGrid } from './render';
 
 /** Browsers cap element sizes; beyond this the scroll position is scaled. */
@@ -26,16 +54,32 @@ export interface GridProps {
 type Drag =
   | { kind: 'select'; add: boolean }
   | { kind: 'rows' | 'cols'; from: number; add: boolean }
-  | { kind: 'resize'; axis: 'row' | 'col'; index: number; start: number; startSize: number; size: number }
+  | {
+      kind: 'resize';
+      axis: 'row' | 'col';
+      index: number;
+      start: number;
+      startSize: number;
+      size: number;
+    }
   | { kind: 'fill'; source: CellRange; target?: CellRange }
   | { kind: 'point'; anchor: CellPos }
-  | { kind: 'chart'; id: string; mode: 'move' | 'resize'; sx: number; sy: number; orig: ChartModel; cur: ChartModel };
+  | {
+      kind: 'chart';
+      id: string;
+      mode: 'move' | 'resize';
+      sx: number;
+      sy: number;
+      orig: ChartModel;
+      cur: ChartModel;
+    };
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 function getMeasureCtx(): CanvasRenderingContext2D | null {
   if (measureCtx === undefined) {
     try {
-      measureCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+      measureCtx =
+        typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
     } catch {
       measureCtx = null;
     }
@@ -60,7 +104,14 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
   const edit = ctrl.edit;
 
   const vp: Viewport = useMemo(
-    () => makeViewport(sheet, (size.w - size.sbw) / zoom, (size.h - size.sbh) / zoom, scroll.x, scroll.y),
+    () =>
+      makeViewport(
+        sheet,
+        (size.w - size.sbw) / zoom,
+        (size.h - size.sbh) / zoom,
+        scroll.x,
+        scroll.y,
+      ),
     [sheet, size, zoom, scroll, ctrl.version],
   );
 
@@ -97,9 +148,16 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
     }
     return { rows, cols };
   }, [sheet, ctrl.doc.revision]);
-  const wantRows = Math.min(MAX_ROWS, Math.max(extent.rows, used.rows + 100, ctrl.revealPos.row + 50));
-  const wantCols = Math.min(MAX_COLS, Math.max(extent.cols, used.cols + 20, ctrl.revealPos.col + 10));
-  if (wantRows !== extent.rows || wantCols !== extent.cols) setExtent({ rows: wantRows, cols: wantCols });
+  const wantRows = Math.min(
+    MAX_ROWS,
+    Math.max(extent.rows, used.rows + 100, ctrl.revealPos.row + 50),
+  );
+  const wantCols = Math.min(
+    MAX_COLS,
+    Math.max(extent.cols, used.cols + 20, ctrl.revealPos.col + 10),
+  );
+  if (wantRows !== extent.rows || wantCols !== extent.cols)
+    setExtent({ rows: wantRows, cols: wantCols });
 
   const contentW = (sheet.cols.offset(extent.cols) - vp.frozenW) * zoom + size.w;
   const contentH = (sheet.rows.offset(extent.rows) - vp.frozenH) * zoom + size.h;
@@ -121,7 +179,10 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
     const bottomRow = sheet.rows.indexAt(vp.frozenH + y + vp.height);
     const rightCol = sheet.cols.indexAt(vp.frozenW + x + vp.width);
     if (bottomRow + 50 > extent.rows || rightCol + 10 > extent.cols) {
-      setExtent((e) => ({ rows: Math.min(MAX_ROWS, Math.max(e.rows, bottomRow + 200)), cols: Math.min(MAX_COLS, Math.max(e.cols, rightCol + 20)) }));
+      setExtent((e) => ({
+        rows: Math.min(MAX_ROWS, Math.max(e.rows, bottomRow + 200)),
+        cols: Math.min(MAX_COLS, Math.max(e.cols, rightCol + 20)),
+      }));
     }
   };
 
@@ -156,7 +217,7 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
     const hPx = Math.max(1, Math.floor(cssH * dpr));
     if (cv.width !== wPx) cv.width = wPx;
     if (cv.height !== hPx) cv.height = hPx;
-    let ctx: CanvasRenderingContext2D | null = null;
+    let ctx: CanvasRenderingContext2D | null;
     try {
       ctx = cv.getContext('2d');
     } catch {
@@ -241,11 +302,20 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
       return;
     }
     // AutoFilter dropdown buttons.
-    if (hit.kind === 'cell' && sheet.filter && hit.row === sheet.filter.range.top && hit.col >= sheet.filter.range.left && hit.col <= sheet.filter.range.right) {
+    if (
+      hit.kind === 'cell' &&
+      sheet.filter &&
+      hit.row === sheet.filter.range.top &&
+      hit.col >= sheet.filter.range.left &&
+      hit.col <= sheet.filter.range.right
+    ) {
       const b = filterButtonRect(vp, sheet, hit.row, hit.col);
       if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
         const rect = host.current!.getBoundingClientRect();
-        onFilterButton(hit.col, { x: rect.left + (b.x + b.w) * zoom, y: rect.top + (b.y + b.h) * zoom });
+        onFilterButton(hit.col, {
+          x: rect.left + (b.x + b.w) * zoom,
+          y: rect.top + (b.y + b.h) * zoom,
+        });
         return;
       }
     }
@@ -257,7 +327,14 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
         return;
       case 'colHeader':
         if (hit.resize !== undefined) {
-          setDrag({ kind: 'resize', axis: 'col', index: hit.resize, start: x, startSize: sheet.cols.rawSize(hit.resize), size: sheet.cols.rawSize(hit.resize) });
+          setDrag({
+            kind: 'resize',
+            axis: 'col',
+            index: hit.resize,
+            start: x,
+            startSize: sheet.cols.rawSize(hit.resize),
+            size: sheet.cols.rawSize(hit.resize),
+          });
           return;
         }
         if (e.shiftKey) ctrl.selectCols(ctrl.sel.anchor.col, hit.col);
@@ -266,7 +343,14 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
         return;
       case 'rowHeader':
         if (hit.resize !== undefined) {
-          setDrag({ kind: 'resize', axis: 'row', index: hit.resize, start: y, startSize: sheet.rows.rawSize(hit.resize), size: sheet.rows.rawSize(hit.resize) });
+          setDrag({
+            kind: 'resize',
+            axis: 'row',
+            index: hit.resize,
+            start: y,
+            startSize: sheet.rows.rawSize(hit.resize),
+            size: sheet.rows.rawSize(hit.resize),
+          });
           return;
         }
         if (e.shiftKey) ctrl.selectRows(ctrl.sel.anchor.row, hit.row);
@@ -274,7 +358,10 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
         setDrag({ kind: 'rows', from: e.shiftKey ? ctrl.sel.anchor.row : hit.row, add });
         return;
       case 'cell':
-        ctrl.select({ row: hit.row, col: hit.col }, { extend: e.shiftKey, add: add && !e.shiftKey });
+        ctrl.select(
+          { row: hit.row, col: hit.col },
+          { extend: e.shiftKey, add: add && !e.shiftKey },
+        );
         setDrag({ kind: 'select', add });
         return;
     }
@@ -309,7 +396,8 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
         const dy = pos.row > s.bottom ? pos.row - s.bottom : pos.row < s.top ? pos.row - s.top : 0;
         const dx = pos.col > s.right ? pos.col - s.right : pos.col < s.left ? pos.col - s.left : 0;
         let target: CellRange | undefined;
-        if (Math.abs(dy) >= Math.abs(dx) && dy) target = dy > 0 ? { ...s, bottom: pos.row } : { ...s, top: pos.row };
+        if (Math.abs(dy) >= Math.abs(dx) && dy)
+          target = dy > 0 ? { ...s, bottom: pos.row } : { ...s, top: pos.row };
         else if (dx) target = dx > 0 ? { ...s, right: pos.col } : { ...s, left: pos.col };
         setDrag({ ...d, target });
         break;
@@ -326,24 +414,27 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
       // Cursor feedback.
       const hit = hitTest(vp, sheet, x, y);
       const el = host.current!;
-      el.style.cursor =
-        nearFillHandle(x, y)
-          ? 'crosshair'
-          : hit.kind === 'colHeader' && hit.resize !== undefined
-            ? 'col-resize'
-            : hit.kind === 'rowHeader' && hit.resize !== undefined
-              ? 'row-resize'
-              : hit.kind === 'colHeader'
-                ? 's-resize'
-                : hit.kind === 'rowHeader'
-                  ? 'e-resize'
-                  : 'cell';
+      el.style.cursor = nearFillHandle(x, y)
+        ? 'crosshair'
+        : hit.kind === 'colHeader' && hit.resize !== undefined
+          ? 'col-resize'
+          : hit.kind === 'rowHeader' && hit.resize !== undefined
+            ? 'row-resize'
+            : hit.kind === 'colHeader'
+              ? 's-resize'
+              : hit.kind === 'rowHeader'
+                ? 'e-resize'
+                : 'cell';
       return;
     }
     if (d.kind === 'chart') return;
     dragTo(x, y);
     // Auto-scroll while dragging outside the panes.
-    const out = x > vp.width - 10 || y > vp.height - 10 || (x < vp.headerW + vp.frozenW && x > 0 && vp.scrollX > 0) || (y < vp.headerH + vp.frozenH && vp.scrollY > 0);
+    const out =
+      x > vp.width - 10 ||
+      y > vp.height - 10 ||
+      (x < vp.headerW + vp.frozenW && x > 0 && vp.scrollX > 0) ||
+      (y < vp.headerH + vp.frozenH && vp.scrollY > 0);
     if (out && d.kind !== 'resize' && autoScroll.current === undefined) {
       const tick = () => {
         const dd = dragRef.current;
@@ -381,10 +472,20 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
     if (!d) return;
     if (d.kind === 'resize') {
       const a = d.axis;
-      const full = ctrl.sel.ranges.find((r) => (a === 'col' ? isFullCols(r) : isFullRows(r)) && (a === 'col' ? d.index >= r.left && d.index <= r.right : d.index >= r.top && d.index <= r.bottom));
-      const indices = full ? range(a === 'col' ? full.left : full.top, a === 'col' ? full.right : full.bottom) : [d.index];
+      const full = ctrl.sel.ranges.find(
+        (r) =>
+          (a === 'col' ? isFullCols(r) : isFullRows(r)) &&
+          (a === 'col'
+            ? d.index >= r.left && d.index <= r.right
+            : d.index >= r.top && d.index <= r.bottom),
+      );
+      const indices = full
+        ? range(a === 'col' ? full.left : full.top, a === 'col' ? full.right : full.bottom)
+        : [d.index];
       if (d.size === 0) {
-        ctrl.doc.transact('Hide', () => indices.forEach((i) => ctrl.doc.setAxisSize(sheet, a, i, undefined, true)));
+        ctrl.doc.transact('Hide', () =>
+          indices.forEach((i) => ctrl.doc.setAxisSize(sheet, a, i, undefined, true)),
+        );
       } else ctrl.setSize(a, d.size, indices);
     } else if (d.kind === 'fill' && d.target) {
       ctrl.fillTo(d.target);
@@ -412,9 +513,19 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
           : ptToPx(style.size ?? DEFAULT_SIZE) * 1.25 + 5;
       best = Math.max(best, size);
     }
-    const full = ctrl.sel.ranges.find((r) => (axis === 'col' ? isFullCols(r) && index >= r.left && index <= r.right : isFullRows(r) && index >= r.top && index <= r.bottom));
-    const indices = full ? range(axis === 'col' ? full.left : full.top, axis === 'col' ? full.right : full.bottom) : [index];
-    ctrl.setSize(axis, best ? Math.ceil(axis === 'row' ? Math.max(20, best) : best) : undefined, indices);
+    const full = ctrl.sel.ranges.find((r) =>
+      axis === 'col'
+        ? isFullCols(r) && index >= r.left && index <= r.right
+        : isFullRows(r) && index >= r.top && index <= r.bottom,
+    );
+    const indices = full
+      ? range(axis === 'col' ? full.left : full.top, axis === 'col' ? full.right : full.bottom)
+      : [index];
+    ctrl.setSize(
+      axis,
+      best ? Math.ceil(axis === 'row' ? Math.max(20, best) : best) : undefined,
+      indices,
+    );
   };
 
   const onDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -444,12 +555,20 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
 
   // ---------- Keyboard ----------
 
-  const pageRows = Math.max(1, Math.floor((vp.height - vp.headerH - vp.frozenH) / sheet.rows.defaultSize) - 1);
+  const pageRows = Math.max(
+    1,
+    Math.floor((vp.height - vp.headerH - vp.frozenH) / sheet.rows.defaultSize) - 1,
+  );
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
     const mod = e.ctrlKey || e.metaKey;
     const e2 = ctrl.edit;
-    const arrows: Record<string, MoveDir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+    const arrows: Record<string, MoveDir> = {
+      ArrowUp: 'up',
+      ArrowDown: 'down',
+      ArrowLeft: 'left',
+      ArrowRight: 'right',
+    };
     if (e2) {
       if (e.key === 'Escape') {
         ctrl.cancelEdit();
@@ -461,8 +580,12 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
         return true;
       }
       if (e.key === 'Enter' || e.key === 'Tab') {
-        const dir: MoveDir = e.key === 'Enter' ? (e.shiftKey ? 'up' : 'down') : e.shiftKey ? 'left' : 'right';
-        const err = ctrl.commitEdit(mod && e.key === 'Enter' ? 'none' : dir, mod && e.key === 'Enter');
+        const dir: MoveDir =
+          e.key === 'Enter' ? (e.shiftKey ? 'up' : 'down') : e.shiftKey ? 'left' : 'right';
+        const err = ctrl.commitEdit(
+          mod && e.key === 'Enter' ? 'none' : dir,
+          mod && e.key === 'Enter',
+        );
         if (err) onError(err);
         return true;
       }
@@ -505,9 +628,16 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
       case 'Delete':
         ctrl.clear('contents');
         return true;
-      case 'Backspace':
-        ctrl.beginEdit('', 'enter');
+      case 'Backspace': {
+        // One cell: start editing it empty, like Excel. Several cells: clear them all,
+        // which is what the Mac "delete" key (Backspace) is expected to do.
+        const [only, ...rest] = ctrl.sel.ranges;
+        const single =
+          !!only && !rest.length && only.top === only.bottom && only.left === only.right;
+        if (single) ctrl.beginEdit('', 'enter');
+        else ctrl.clear('contents');
         return true;
+      }
       case 'Escape':
         if (ctrl.painter) ctrl.startPainter();
         ctrl.clearCopy();
@@ -522,7 +652,8 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
       }
       case 'Home':
         if (mod) ctrl.goHome();
-        else ctrl.select({ row: ctrl.sel.active.row, col: sheet.freeze.cols }, { extend: e.shiftKey });
+        else
+          ctrl.select({ row: ctrl.sel.active.row, col: sheet.freeze.cols }, { extend: e.shiftKey });
         return true;
       case 'End':
         if (mod) {
@@ -547,12 +678,14 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
   // ---------- Layout of overlays ----------
 
   const editorRect = useMemo(() => {
-    const a = edit && edit.sheetId === sheet.id ? { row: edit.row, col: edit.col } : ctrl.sel.active;
+    const a =
+      edit && edit.sheetId === sheet.id ? { row: edit.row, col: edit.col } : ctrl.sel.active;
     const m = ctrl.doc.mergeAt(sheet, a.row, a.col);
     return rangeRect(vp, sheet, m ?? { top: a.row, left: a.col, bottom: a.row, right: a.col });
   }, [vp, edit?.row, edit?.col, edit?.sheetId, ctrl.sel.active, ctrl.version]);
 
-  const editStyle = edit && edit.sheetId === sheet.id ? ctrl.doc.getStyle(sheet, edit.row, edit.col) : undefined;
+  const editStyle =
+    edit && edit.sheetId === sheet.id ? ctrl.doc.getStyle(sheet, edit.row, edit.col) : undefined;
   const editorVisible = !!edit && edit.source === 'cell' && edit.sheetId === sheet.id;
   const textW = editorVisible ? Math.max(editorRect.w, measureText(edit.text, editStyle!) + 12) : 1;
   const lines = editorVisible ? edit.text.split('\n').length : 1;
@@ -568,35 +701,83 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
         font: cssFont(editStyle!, zoom),
         color: editStyle!.color ?? '#000',
         background: editStyle!.fill ?? '#fff',
-        textAlign: editStyle!.hAlign === 'center' || editStyle!.hAlign === 'right' ? editStyle!.hAlign : 'left',
+        textAlign:
+          editStyle!.hAlign === 'center' || editStyle!.hAlign === 'right'
+            ? editStyle!.hAlign
+            : 'left',
       }
     : { left: editorRect.x * zoom, top: editorRect.y * zoom, width: 1, height: 1 };
 
   const resizeGuide =
     drag?.kind === 'resize'
       ? drag.axis === 'col'
-        ? { left: (colX(vp, sheet, drag.index) + drag.size) * zoom, top: 0, width: 1, height: size.h }
-        : { top: (rowY(vp, sheet, drag.index) + drag.size) * zoom, left: 0, height: 1, width: size.w }
+        ? {
+            left: (colX(vp, sheet, drag.index) + drag.size) * zoom,
+            top: 0,
+            width: 1,
+            height: size.h,
+          }
+        : {
+            top: (rowY(vp, sheet, drag.index) + drag.size) * zoom,
+            left: 0,
+            height: 1,
+            width: size.w,
+          }
       : undefined;
 
   return (
-    <div className="ws-grid" ref={host} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onDoubleClick={onDoubleClick} onWheel={onWheel} onContextMenu={(e) => {
-      if ((e.target as HTMLElement).closest('.ws-finput') && ctrl.edit) return;
-      e.preventDefault();
-      const { x, y } = local(e);
-      const hit = hitTest(vp, sheet, x, y);
-      if (hit.kind === 'cell' && !ctrl.isSelected(hit.row, hit.col)) ctrl.select({ row: hit.row, col: hit.col });
-      if (hit.kind === 'colHeader' && !ctrl.sel.ranges.some((r) => isFullCols(r) && hit.col >= r.left && hit.col <= r.right)) ctrl.selectCols(hit.col, hit.col);
-      if (hit.kind === 'rowHeader' && !ctrl.sel.ranges.some((r) => isFullRows(r) && hit.row >= r.top && hit.row <= r.bottom)) ctrl.selectRows(hit.row, hit.row);
-      onContextMenu(e.clientX, e.clientY, hit);
-    }} role="grid" aria-label={`${sheet.name} grid`} aria-rowcount={MAX_ROWS} aria-colcount={MAX_COLS}>
+    <div
+      className="ws-grid"
+      ref={host}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onDoubleClick={onDoubleClick}
+      onWheel={onWheel}
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest('.ws-finput') && ctrl.edit) return;
+        e.preventDefault();
+        const { x, y } = local(e);
+        const hit = hitTest(vp, sheet, x, y);
+        if (hit.kind === 'cell' && !ctrl.isSelected(hit.row, hit.col))
+          ctrl.select({ row: hit.row, col: hit.col });
+        if (
+          hit.kind === 'colHeader' &&
+          !ctrl.sel.ranges.some((r) => isFullCols(r) && hit.col >= r.left && hit.col <= r.right)
+        )
+          ctrl.selectCols(hit.col, hit.col);
+        if (
+          hit.kind === 'rowHeader' &&
+          !ctrl.sel.ranges.some((r) => isFullRows(r) && hit.row >= r.top && hit.row <= r.bottom)
+        )
+          ctrl.selectRows(hit.row, hit.row);
+        onContextMenu(e.clientX, e.clientY, hit);
+      }}
+      role="grid"
+      aria-label={`${sheet.name} grid`}
+      aria-rowcount={MAX_ROWS}
+      aria-colcount={MAX_COLS}
+    >
       <div className="ws-grid-scroller" ref={scroller} onScroll={onScroll} aria-hidden="true">
         <div style={{ width: spacerW, height: spacerH }} />
       </div>
-      <canvas ref={canvas} className="ws-grid-canvas" style={{ width: size.w - size.sbw, height: size.h - size.sbh }} />
+      <canvas
+        ref={canvas}
+        className="ws-grid-canvas"
+        style={{ width: size.w - size.sbw, height: size.h - size.sbh }}
+      />
       <div className="ws-grid-layer" style={{ right: size.sbw, bottom: size.sbh }}>
         {sheet.charts.map((c) => (
-          <ChartBox key={c.id} chart={drag?.kind === 'chart' && drag.id === c.id ? drag.cur : c} ctrl={ctrl} vp={vp} zoom={zoom} onDrag={setDrag} drag={drag} />
+          <ChartBox
+            key={c.id}
+            chart={drag?.kind === 'chart' && drag.id === c.id ? drag.cur : c}
+            ctrl={ctrl}
+            vp={vp}
+            zoom={zoom}
+            onDrag={setDrag}
+            drag={drag}
+          />
         ))}
         <FormulaInput
           ref={input}
@@ -631,7 +812,13 @@ function measureText(text: string, style: { size?: number }): number {
 }
 
 /** Native copy/cut/paste on the grid's focus sink (keyboard shortcuts and Edit menu). */
-function CopyHandlers({ ctrl, input }: { ctrl: SheetController; input: React.RefObject<FormulaInputHandle | null> }) {
+function CopyHandlers({
+  ctrl,
+  input,
+}: {
+  ctrl: SheetController;
+  input: React.RefObject<FormulaInputHandle | null>;
+}) {
   useEffect(() => {
     const el = input.current?.element;
     if (!el) return;
@@ -693,7 +880,15 @@ function ChartBox({ chart, ctrl, vp, zoom, drag, onDrag }: ChartBoxProps) {
     if (ctrl.edit) ctrl.commitEdit('none');
     ctrl.selectedChart = chart.id;
     ctrl.emit();
-    onDrag({ kind: 'chart', id: chart.id, mode, sx: e.clientX, sy: e.clientY, orig: chart, cur: chart });
+    onDrag({
+      kind: 'chart',
+      id: chart.id,
+      mode,
+      sx: e.clientX,
+      sy: e.clientY,
+      orig: chart,
+      cur: chart,
+    });
   };
   const move = (e: ReactPointerEvent) => {
     if (drag?.kind !== 'chart' || drag.id !== chart.id) return;
@@ -710,9 +905,18 @@ function ChartBox({ chart, ctrl, vp, zoom, drag, onDrag }: ChartBoxProps) {
     if (drag?.kind !== 'chart' || drag.id !== chart.id) return;
     const cur = drag.cur;
     onDrag(undefined);
-    if (cur.x !== drag.orig.x || cur.y !== drag.orig.y || cur.width !== drag.orig.width || cur.height !== drag.orig.height) {
+    if (
+      cur.x !== drag.orig.x ||
+      cur.y !== drag.orig.y ||
+      cur.width !== drag.orig.width ||
+      cur.height !== drag.orig.height
+    ) {
       ctrl.doc.transact(drag.mode === 'move' ? 'Move Chart' : 'Resize Chart', () =>
-        ctrl.doc.setSheetProp(sheet, 'charts', sheet.charts.map((c) => (c.id === cur.id ? cur : c))),
+        ctrl.doc.setSheetProp(
+          sheet,
+          'charts',
+          sheet.charts.map((c) => (c.id === cur.id ? cur : c)),
+        ),
       );
     }
   };
@@ -725,13 +929,31 @@ function ChartBox({ chart, ctrl, vp, zoom, drag, onDrag }: ChartBoxProps) {
       onPointerUp={end}
       data-chart-id={chart.id}
     >
-      <div style={{ transform: `scale(${zoom})`, transformOrigin: '0 0', width: chart.width, height: chart.height }}>
-        <ChartView type={chart.type} data={data} width={chart.width} height={chart.height} title={chart.title} />
+      <div
+        style={{
+          transform: `scale(${zoom})`,
+          transformOrigin: '0 0',
+          width: chart.width,
+          height: chart.height,
+        }}
+      >
+        <ChartView
+          type={chart.type}
+          data={data}
+          width={chart.width}
+          height={chart.height}
+          title={chart.title}
+        />
       </div>
       {selected && (
-        <div className="ws-chart-handle" onPointerDown={(e) => start(e, 'resize')} onPointerMove={move} onPointerUp={end} aria-label="Resize chart" />
+        <div
+          className="ws-chart-handle"
+          onPointerDown={(e) => start(e, 'resize')}
+          onPointerMove={move}
+          onPointerUp={end}
+          aria-label="Resize chart"
+        />
       )}
     </div>
   );
 }
-

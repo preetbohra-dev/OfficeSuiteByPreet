@@ -2,7 +2,16 @@ import type { ReactNode } from 'react';
 import { niceTicks, type ChartData } from '../model/chart';
 import type { ChartType } from '../model/sheet';
 
-export const SERIES_COLORS = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47', '#264478', '#9E480E'];
+export const SERIES_COLORS = [
+  '#4472C4',
+  '#ED7D31',
+  '#A5A5A5',
+  '#FFC000',
+  '#5B9BD5',
+  '#70AD47',
+  '#264478',
+  '#9E480E',
+];
 
 function fmt(n: number): string {
   const a = Math.abs(n);
@@ -25,7 +34,12 @@ export function ChartView({ type, data, width, height, title }: ChartViewProps) 
   const series = data.series.filter((s) => s.values.some((v) => v !== null));
   const titleH = title ? 28 : 10;
   const legendH = series.length > 0 ? 24 : 0;
-  const plot = { x: 48, y: titleH + 4, w: Math.max(10, width - 64), h: Math.max(10, height - titleH - legendH - 34) };
+  const plot = {
+    x: 48,
+    y: titleH + 4,
+    w: Math.max(10, width - 64),
+    h: Math.max(10, height - titleH - legendH - 34),
+  };
   let body: ReactNode = null;
 
   if (type === 'pie') {
@@ -51,12 +65,26 @@ export function ChartView({ type, data, width, height, title }: ChartViewProps) 
             values.filter(Boolean).length === 1
               ? `M ${cx - r} ${cy} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0`
               : `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
-          return <path key={i} d={d} fill={SERIES_COLORS[i % SERIES_COLORS.length]} stroke="#fff" strokeWidth={1} />;
+          return (
+            <path
+              key={i}
+              d={d}
+              fill={SERIES_COLORS[i % SERIES_COLORS.length]}
+              stroke="#fff"
+              strokeWidth={1}
+            />
+          );
         })}
       </g>
     );
     return (
-      <svg className="ws-chart-svg" width={width} height={height} role="img" aria-label={title ?? 'Pie chart'}>
+      <svg
+        className="ws-chart-svg"
+        width={width}
+        height={height}
+        role="img"
+        aria-label={title ?? 'Pie chart'}
+      >
         <rect width={width} height={height} fill="#fff" />
         {title && (
           <text x={width / 2} y={20} textAnchor="middle" className="ws-chart-title">
@@ -64,7 +92,14 @@ export function ChartView({ type, data, width, height, title }: ChartViewProps) 
           </text>
         )}
         {body}
-        <Legend items={data.categories.map((c, i) => ({ name: c, color: SERIES_COLORS[i % SERIES_COLORS.length]! }))} width={width} y={height - 14} />
+        <Legend
+          items={data.categories.map((c, i) => ({
+            name: c,
+            color: SERIES_COLORS[i % SERIES_COLORS.length]!,
+          }))}
+          width={width}
+          y={height - 14}
+        />
       </svg>
     );
   }
@@ -78,7 +113,9 @@ export function ChartView({ type, data, width, height, title }: ChartViewProps) 
   const horizontal = type === 'bar';
   const n = Math.max(1, data.categories.length);
   const valuePos = (v: number) =>
-    horizontal ? plot.x + ((v - lo) / (hi - lo || 1)) * plot.w : plot.y + plot.h - ((v - lo) / (hi - lo || 1)) * plot.h;
+    horizontal
+      ? plot.x + ((v - lo) / (hi - lo || 1)) * plot.w
+      : plot.y + plot.h - ((v - lo) / (hi - lo || 1)) * plot.h;
 
   let xTicks: number[] | undefined;
   let xLo = 0;
@@ -117,17 +154,35 @@ export function ChartView({ type, data, width, height, title }: ChartViewProps) 
   const cats =
     type === 'scatter'
       ? xTicks!.map((t) => (
-          <text key={t} x={xPos(t)} y={plot.y + plot.h + 14} textAnchor="middle" className="ws-chart-tick">
+          <text
+            key={t}
+            x={xPos(t)}
+            y={plot.y + plot.h + 14}
+            textAnchor="middle"
+            className="ws-chart-tick"
+          >
             {fmt(t)}
           </text>
         ))
       : data.categories.map((c, i) =>
           i % every ? null : horizontal ? (
-            <text key={i} x={plot.x - 6} y={catPos(i) + band / 2 + 4} textAnchor="end" className="ws-chart-tick">
+            <text
+              key={i}
+              x={plot.x - 6}
+              y={catPos(i) + band / 2 + 4}
+              textAnchor="end"
+              className="ws-chart-tick"
+            >
               {c.length > 10 ? c.slice(0, 9) + '…' : c}
             </text>
           ) : (
-            <text key={i} x={catPos(i) + band / 2} y={plot.y + plot.h + 14} textAnchor="middle" className="ws-chart-tick">
+            <text
+              key={i}
+              x={catPos(i) + band / 2}
+              y={plot.y + plot.h + 14}
+              textAnchor="middle"
+              className="ws-chart-tick"
+            >
               {c.length > 12 ? c.slice(0, 11) + '…' : c}
             </text>
           ),
@@ -143,15 +198,31 @@ export function ChartView({ type, data, width, height, title }: ChartViewProps) 
         const p = valuePos(v);
         const off = catPos(i) + (band - groupW) / 2 + barW * si;
         return horizontal ? (
-          <rect key={`${si}-${i}`} x={Math.min(p, zero)} y={off} width={Math.abs(p - zero)} height={Math.max(1, barW - 1)} fill={SERIES_COLORS[si % SERIES_COLORS.length]} />
+          <rect
+            key={`${si}-${i}`}
+            x={Math.min(p, zero)}
+            y={off}
+            width={Math.abs(p - zero)}
+            height={Math.max(1, barW - 1)}
+            fill={SERIES_COLORS[si % SERIES_COLORS.length]}
+          />
         ) : (
-          <rect key={`${si}-${i}`} x={off} y={Math.min(p, zero)} width={Math.max(1, barW - 1)} height={Math.abs(p - zero)} fill={SERIES_COLORS[si % SERIES_COLORS.length]} />
+          <rect
+            key={`${si}-${i}`}
+            x={off}
+            y={Math.min(p, zero)}
+            width={Math.max(1, barW - 1)}
+            height={Math.abs(p - zero)}
+            fill={SERIES_COLORS[si % SERIES_COLORS.length]}
+          />
         );
       }),
     );
   } else if (type === 'line' || type === 'area') {
     body = series.map((s, si) => {
-      const pts = s.values.map((v, i) => (v === null ? null : [catPos(i) + band / 2, valuePos(v)] as const));
+      const pts = s.values.map((v, i) =>
+        v === null ? null : ([catPos(i) + band / 2, valuePos(v)] as const),
+      );
       const valid = pts.filter((p): p is readonly [number, number] => p !== null);
       const color = SERIES_COLORS[si % SERIES_COLORS.length]!;
       const line = valid.map((p, i) => `${i ? 'L' : 'M'} ${p[0]} ${p[1]}`).join(' ');
@@ -173,13 +244,27 @@ export function ChartView({ type, data, width, height, title }: ChartViewProps) 
       s.values.map((v, i) => {
         const x = s.xs?.[i];
         if (v === null || x === null || x === undefined) return null;
-        return <circle key={`${si}-${i}`} cx={xPos(x)} cy={valuePos(v)} r={3.5} fill={SERIES_COLORS[si % SERIES_COLORS.length]} />;
+        return (
+          <circle
+            key={`${si}-${i}`}
+            cx={xPos(x)}
+            cy={valuePos(v)}
+            r={3.5}
+            fill={SERIES_COLORS[si % SERIES_COLORS.length]}
+          />
+        );
       }),
     );
   }
 
   return (
-    <svg className="ws-chart-svg" width={width} height={height} role="img" aria-label={title ?? `${type} chart`}>
+    <svg
+      className="ws-chart-svg"
+      width={width}
+      height={height}
+      role="img"
+      aria-label={title ?? `${type} chart`}
+    >
       <rect width={width} height={height} fill="#fff" />
       {title && (
         <text x={width / 2} y={20} textAnchor="middle" className="ws-chart-title">
@@ -196,12 +281,27 @@ export function ChartView({ type, data, width, height, title }: ChartViewProps) 
       />
       {body}
       {cats}
-      <Legend items={series.map((s, i) => ({ name: s.name, color: SERIES_COLORS[i % SERIES_COLORS.length]! }))} width={width} y={height - 12} />
+      <Legend
+        items={series.map((s, i) => ({
+          name: s.name,
+          color: SERIES_COLORS[i % SERIES_COLORS.length]!,
+        }))}
+        width={width}
+        y={height - 12}
+      />
     </svg>
   );
 }
 
-function Legend({ items, width, y }: { items: { name: string; color: string }[]; width: number; y: number }) {
+function Legend({
+  items,
+  width,
+  y,
+}: {
+  items: { name: string; color: string }[];
+  width: number;
+  y: number;
+}) {
   const shown = items.slice(0, 8);
   const itemW = Math.min(110, width / Math.max(1, shown.length));
   const start = (width - itemW * shown.length) / 2;

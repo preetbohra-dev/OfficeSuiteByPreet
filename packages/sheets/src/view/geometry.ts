@@ -47,27 +47,43 @@ export function makeViewport(
   const firstRow = sheet.rows.indexAt(frozenH + scrollY);
   const rowsVisible = Math.ceil(height / sheet.rows.defaultSize) + 1;
   const headerW = show ? headerWidth(firstRow + rowsVisible) : 0;
-  return { width, height, scrollX, scrollY, headerW, headerH, frozenRows, frozenCols, frozenW, frozenH };
+  return {
+    width,
+    height,
+    scrollX,
+    scrollY,
+    headerW,
+    headerH,
+    frozenRows,
+    frozenCols,
+    frozenW,
+    frozenH,
+  };
 }
 
 /** Left edge of a column on screen. Frozen columns stay put; others scroll. */
-export function colX(vp: Viewport, sheet: Sheet, col: number, frozenPane = col < vp.frozenCols): number {
+export function colX(
+  vp: Viewport,
+  sheet: Sheet,
+  col: number,
+  frozenPane = col < vp.frozenCols,
+): number {
   const off = sheet.cols.offset(col);
   return frozenPane ? vp.headerW + off : vp.headerW + vp.frozenW + off - vp.frozenW - vp.scrollX;
 }
 
-export function rowY(vp: Viewport, sheet: Sheet, row: number, frozenPane = row < vp.frozenRows): number {
+export function rowY(
+  vp: Viewport,
+  sheet: Sheet,
+  row: number,
+  frozenPane = row < vp.frozenRows,
+): number {
   const off = sheet.rows.offset(row);
   return frozenPane ? vp.headerH + off : vp.headerH + vp.frozenH + off - vp.frozenH - vp.scrollY;
 }
 
 /** Visible indices of an axis in the scrolling pane. */
-function visible(
-  axis: Sheet['rows'],
-  length: number,
-  from: number,
-  max: number,
-): number[] {
+function visible(axis: Sheet['rows'], length: number, from: number, max: number): number[] {
   const out: number[] = [];
   let i = axis.indexAt(from);
   let pos = axis.offset(i);

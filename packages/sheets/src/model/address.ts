@@ -96,7 +96,9 @@ export function formatRange(r: CellRange, abs = false): string {
   }
   if (isFullRows(r) && !isFullCols(r)) return `${d}${r.top + 1}:${d}${r.bottom + 1}`;
   const a = formatCell(r.top, r.left, abs);
-  return r.top === r.bottom && r.left === r.right ? a : `${a}:${formatCell(r.bottom, r.right, abs)}`;
+  return r.top === r.bottom && r.left === r.right
+    ? a
+    : `${a}:${formatCell(r.bottom, r.right, abs)}`;
 }
 
 function parsePart(text: string): { row?: number; col?: number } | undefined {
@@ -136,7 +138,12 @@ export function parseRange(text: string): { sheet?: string; range: CellRange } |
   const pb = b === undefined ? pa : parsePart(b);
   if (!pa || !pb) return undefined;
   let range: CellRange;
-  if (pa.row !== undefined && pa.col !== undefined && pb.row !== undefined && pb.col !== undefined) {
+  if (
+    pa.row !== undefined &&
+    pa.col !== undefined &&
+    pb.row !== undefined &&
+    pb.col !== undefined
+  ) {
     range = rangeOf({ row: pa.row, col: pa.col }, { row: pb.row, col: pb.col });
   } else if (b !== undefined && pa.row === undefined && pb.row === undefined) {
     range = {

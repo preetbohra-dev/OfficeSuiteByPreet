@@ -242,12 +242,13 @@ function textMatcher(query: string, opts: FindOptions): (text: string) => boolea
   const flags = opts.matchCase ? '' : 'i';
   const body = query
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/~\*/g, '\u0001')
-    .replace(/~\?/g, '\u0002')
+    // Escaped wildcards (~* and ~?) are parked on private-use characters meanwhile.
+    .replace(/~\*/g, '')
+    .replace(/~\?/g, '')
     .replace(/\*/g, '.*')
     .replace(/\?/g, '.')
-    .replace(/\u0001/g, '\\*')
-    .replace(/\u0002/g, '\\?');
+    .replace(//g, '\\*')
+    .replace(//g, '\\?');
   const re = new RegExp(opts.wholeCell ? `^${body}$` : body, flags);
   return (text) => re.test(text);
 }
@@ -286,7 +287,10 @@ export function replaceIn(
   opts: FindOptions = {},
 ): number {
   const flags = opts.matchCase ? 'g' : 'gi';
-  const body = query.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  const body = query
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.');
   const re = new RegExp(opts.wholeCell ? `^${body}$` : body, flags);
   let n = 0;
   doc.transact('Replace', () => {
