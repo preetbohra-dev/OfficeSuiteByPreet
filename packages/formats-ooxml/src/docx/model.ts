@@ -82,7 +82,10 @@ export interface DocxNumbering {
 
 export interface DocxParagraph {
   type: 'paragraph';
-  /** Index in `w:body`'s children of the `w:p` this was read from (direct body children only). */
+  /**
+   * Index in `w:body`'s children of the element this was read from: the `w:p` itself, or the
+   * content control (`w:sdt`/`w:customXml`) around it, whose blocks all share its index.
+   */
   source?: number;
   styleId?: string;
   /** 1-based heading level, from the paragraph style or outline level. */
@@ -106,7 +109,7 @@ export interface DocxTableRow {
 
 export interface DocxTable {
   type: 'table';
-  /** Index in `w:body`'s children of the `w:tbl` this was read from. */
+  /** Index in `w:body`'s children of the `w:tbl` (or the content control around it). */
   source?: number;
   rows: DocxTableRow[];
   /**

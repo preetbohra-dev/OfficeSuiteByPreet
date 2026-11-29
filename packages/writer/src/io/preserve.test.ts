@@ -125,10 +125,48 @@ describe('saving an opened .docx', () => {
 
   it('does not fail on a damaged original; it falls back to the edited content', () => {
     const loaded = docxToDoc(wordFile());
-    const broken = { ...loaded.original!, fingerprints: new Map<number, string>() };
+    const broken = { ...loaded.original!, fingerprints: new Map<number, string[]>() };
     const saved = docToDocx(loaded.doc, {}, broken);
     // Nothing matches, so every block is regenerated, but other parts are still kept.
     expect(text(saved, '/word/header1.xml')).toBe(HEADER);
     expect(readDocx(saved).blocks).toHaveLength(4);
+  });
+});
+
+describe('saving content controls and page breaks', () => {
+  const SDT =
+    '<w:sdt><w:sdtPr><w:tag w:val="client"/></w:sdtPr><w:sdtContent>' +
+    '<w:p><w:r><w:t>Name</w:t></w:r></w:p><w:p><w:r><w:t>Address</w:t></w:r></w:p>' +
+    '</w:sdtContent></w:sdt>';
+  const BREAK =
+    '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Before</w:t><w:br w:type="page"/><w:t>After</w:t></w:r></w:p>';
+
+  function fileWith(body: string): Uint8Array {
+    const pkg = OpcPackage.open(writeDocx({ blocks: [paragraph('x')] }));
+    const xml = new TextDecoder().decode(pkg.readPart('/word/document.xml'));
+    pkg.writePart(
+      '/word/document.xml',
+      xml.replace(/<w:body>.*<w:sectPr/s, `<w:body>${body}<w:sectPr`),
+    );
+    return pkg.save();
+  }
+
+  it('keeps an untouched content control and a paragraph with a page break exactly', () => {
+    const loaded = docxToDoc(fileWith(SDT + BREAK));
+    const xml = text(docToDocx(loaded.doc, {}, loaded.original), '/word/document.xml');
+    expect(xml).toContain('<w:tag w:val="client"/>');
+    // One paragraph with the break inside it, still bold, not split into three blocks.
+    expect(xml).toContain(BREAK);
+    expect(xml.match(/<w:p>/g)).toHaveLength(3);
+  });
+
+  it('regenerates a content control when one of its paragraphs is edited', () => {
+    const loaded = docxToDoc(fileWith(SDT));
+    const saved = docToDocx(retype(loaded.doc, 1, 'New address'), {}, loaded.original);
+    const blocks = readDocx(saved).blocks as DocxParagraph[];
+    expect(blocks.map((b) => b.runs[0]?.content[0])).toEqual([
+      { type: 'text', text: 'Name' },
+      { type: 'text', text: 'New address' },
+    ]);
   });
 });
