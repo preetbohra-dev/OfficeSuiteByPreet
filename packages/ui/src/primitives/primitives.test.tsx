@@ -24,6 +24,26 @@ describe('Dialog', () => {
     );
   }
 
+  it('two open dialogs do not fight over focus', () => {
+    // Each trap used to pull focus back into its own dialog, recursing until the stack overflowed.
+    render(
+      <>
+        <Dialog open title="One" onClose={() => {}}>
+          <input aria-label="in one" />
+        </Dialog>
+        <Dialog open title="Two" onClose={() => {}}>
+          <input aria-label="in two" />
+        </Dialog>
+      </>,
+    );
+    const two = screen.getByLabelText('in two');
+    expect(() => two.focus()).not.toThrow();
+    expect(document.activeElement).toBe(two);
+    const one = screen.getByLabelText('in one');
+    expect(() => one.focus()).not.toThrow();
+    expect(document.activeElement).toBe(one);
+  });
+
   it('traps focus, closes on Escape and restores focus', () => {
     render(<Harness />);
     const launch = screen.getByText('launch');

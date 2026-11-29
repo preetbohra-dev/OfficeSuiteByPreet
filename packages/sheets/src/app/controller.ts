@@ -753,6 +753,13 @@ export class SheetController {
       bottom: Math.max(source.bottom, r.bottom),
       right: Math.max(source.right, r.right),
     };
+    // Whole rows/columns would mean a million cells each; stop at the used area instead.
+    // shortcut: Excel fills to the sheet's end; needs run-length storage to match it.
+    const used = this.doc.usedRange(this.sheet, true);
+    if (!used) return;
+    if (isFullCols(r))
+      target.bottom = Math.max(source.bottom, Math.min(target.bottom, used.bottom));
+    if (isFullRows(r)) target.right = Math.max(source.right, Math.min(target.right, used.right));
     fillRange(this.doc, this.sheet, source, target, { series: false });
   }
 
