@@ -2,9 +2,11 @@ import {
   HIGHLIGHT_COLORS,
   highlightName,
   readDocx,
+  patchDocx,
   writeDocx,
   type CoreProperties,
   type DocxBlock,
+  type DocxPatchBlock,
   type DocxParagraph,
   type DocxRun,
   type DocxSection,
@@ -34,9 +36,24 @@ const EMU_PER_PT = 12700;
 const PX_PER_PT = 4 / 3;
 const ORDERED_FORMATS = ['decimal', 'lowerLetter', 'lowerRoman'];
 
+/** The opened .docx, kept so saving can write unchanged blocks and unknown parts back as-is. */
+export interface DocxOriginal {
+  bytes: Uint8Array;
+  /** Content of each imported paragraph/table at load time, by its body index. */
+  fingerprints: Map<number, string>;
+}
+
 export interface LoadedDocument {
   doc: Node;
   coreProperties: CoreProperties;
+  original?: DocxOriginal;
+}
+
+/** A node's content and attributes, ignoring where it came from. */
+function fingerprint(node: Node): string {
+  return JSON.stringify(node.toJSON(), (key, value: unknown) =>
+    key === 'src' ? undefined : value,
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -133,7 +150,9 @@ function paragraphAttrs(p: DocxParagraph, inList: boolean): Partial<ParagraphAtt
 }
 
 function paragraphNodes(p: DocxParagraph, inList: boolean): NodeJSON[] {
-  const attrs = paragraphAttrs(p, inList);
+  const attrs: Record<string, unknown> = paragraphAttrs(p, inList);
+  // Only a paragraph that stays one node can be written back verbatim.
+  if (p.source !== undefined && inlineSegments(p.runs).length === 1) attrs.src = p.source;
   const para = (content: NodeJSON[]): NodeJSON => {
     const node: NodeJSON = { type: 'paragraph' };
     if (Object.keys(attrs).length) node.attrs = { ...attrs };
@@ -223,7 +242,9 @@ export function convertBlocks(blocks: DocxBlock[]): NodeJSON[] {
   for (const block of blocks) {
     if (block.type === 'table') {
       closeAll();
-      out.push(tableNode(block));
+      const table = tableNode(block);
+      if (block.source !== undefined) table.attrs = { src: block.source };
+      out.push(table);
       continue;
     }
     const numbering = block.numbering;
@@ -242,8 +263,8 @@ export function convertBlocks(blocks: DocxBlock[]): NodeJSON[] {
       top = stack.at(-1);
     }
     if (!top || top.level < level) {
-      const list: NodeJSON = { type: kind, content: [] };
-      if (kind === 'ordered_list') list.attrs = { order: numbering.start ?? 1 };
+      const list: NodeJSON = { type: kind, content: [], attrs: { numId } };
+      if (kind === 'ordered_list') list.attrs!.order = numbering.start ?? 1;
       stack.push({ level, numId, node: list });
       top = stack.at(-1)!;
     }
@@ -276,7 +297,17 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
     attrs: { ...schema.topNodeType.create().attrs, ...pageAttrs(docx.section) },
     content: content.length ? content : [{ type: 'paragraph' }],
   };
-  return { doc: schema.nodeFromJSON(json), coreProperties: docx.coreProperties };
+  const doc = schema.nodeFromJSON(json);
+  const fingerprints = new Map<number, string>();
+  doc.descendants((node) => {
+    if (typeof node.attrs.src === 'number') fingerprints.set(node.attrs.src, fingerprint(node));
+    return node.type.name !== 'table';
+  });
+  return {
+    doc,
+    coreProperties: docx.coreProperties,
+    original: { bytes, fingerprints },
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -386,6 +417,19 @@ function paragraphOf(node: Node): DocxParagraph {
 
 interface ExportState {
   nextNumId: number;
+  original?: DocxOriginal;
+}
+
+/** The body index to keep verbatim when `node` is exactly as it was loaded. */
+function unchangedSource(node: Node, state: ExportState): number | undefined {
+  const src = node.attrs.src;
+  if (typeof src !== 'number' || !state.original) return undefined;
+  return state.original.fingerprints.get(src) === fingerprint(node) ? src : undefined;
+}
+
+/** Cells never hold raw blocks (only body-level blocks have a source). */
+function plainBlocks(blocks: DocxPatchBlock[]): DocxBlock[] {
+  return blocks.filter((b): b is DocxBlock => b.type !== 'raw');
 }
 
 function tableOf(table: Node, state: ExportState): DocxTable {
@@ -407,7 +451,7 @@ function tableOf(table: Node, state: ExportState): DocxTable {
       }
       if (cell.type.name !== 'table_header') header = false;
       if (rect.top === r) {
-        const docxCell: DocxTableCell = { blocks: blocksOf(cell, state) };
+        const docxCell: DocxTableCell = { blocks: plainBlocks(blocksOf(cell, state)) };
         if (span > 1) docxCell.gridSpan = span;
         if (rect.bottom - rect.top > 1) docxCell.vMerge = 'restart';
         cells.push(docxCell);
@@ -437,16 +481,27 @@ function listParagraphs(
   level: number,
   numId: number,
   state: ExportState,
-  out: DocxBlock[],
+  out: DocxPatchBlock[],
 ): void {
   const ordered = list.type.name === 'ordered_list';
   const format = ordered ? ORDERED_FORMATS[level % 3]! : 'bullet';
   const start = ordered ? (list.attrs.order as number) : 1;
+  // Patching a docx: edited items stay in the list they were read from.
+  const existing = state.original && typeof list.attrs.numId === 'number';
   list.forEach((item) => {
     item.forEach((child, _offset, index) => {
       if (child.type.name === 'paragraph') {
+        const source = unchangedSource(child, state);
+        if (source !== undefined) {
+          out.push({ type: 'raw', source });
+          return;
+        }
         const p = paragraphOf(child);
-        if (index === 0) p.numbering = { numId, level, format, start };
+        if (index === 0) {
+          p.numbering = existing
+            ? { numId: list.attrs.numId as number, level, format, start, existing: true }
+            : { numId, level, format, start };
+        }
         out.push(p);
       } else if (child.type.name === 'bullet_list' || child.type.name === 'ordered_list') {
         listParagraphs(child, level + 1, numId, state, out);
@@ -455,9 +510,14 @@ function listParagraphs(
   });
 }
 
-function blocksOf(parent: Node, state: ExportState, self = false): DocxBlock[] {
-  const out: DocxBlock[] = [];
+function blocksOf(parent: Node, state: ExportState, self = false): DocxPatchBlock[] {
+  const out: DocxPatchBlock[] = [];
   const visit = (node: Node) => {
+    const source = unchangedSource(node, state);
+    if (source !== undefined) {
+      out.push({ type: 'raw', source });
+      return;
+    }
     switch (node.type.name) {
       case 'paragraph':
         out.push(paragraphOf(node));
@@ -482,16 +542,24 @@ function blocksOf(parent: Node, state: ExportState, self = false): DocxBlock[] {
   return out;
 }
 
-/** Serialises a Writer document as .docx bytes. */
-export function docToDocx(doc: Node, coreProperties: CoreProperties = {}): Uint8Array {
+/**
+ * Serialises a Writer document as .docx bytes. Given the file it was opened from, saves on top
+ * of it: unchanged paragraphs and tables and every part Writer does not model are kept.
+ */
+export function docToDocx(
+  doc: Node,
+  coreProperties: CoreProperties = {},
+  original?: DocxOriginal,
+): Uint8Array {
   const page = doc.attrs as PageAttrs;
-  return writeDocx({
-    blocks: blocksOf(doc, { nextNumId: 1 }),
+  const blocks = blocksOf(doc, { nextNumId: 1, original });
+  const input = {
     coreProperties,
     section: {
       pageWidth: page.pageWidth,
       pageHeight: page.pageHeight,
-      orientation: page.pageWidth > page.pageHeight ? 'landscape' : 'portrait',
+      orientation:
+        page.pageWidth > page.pageHeight ? ('landscape' as const) : ('portrait' as const),
       margins: {
         top: page.marginTop,
         right: page.marginRight,
@@ -499,5 +567,8 @@ export function docToDocx(doc: Node, coreProperties: CoreProperties = {}): Uint8
         left: page.marginLeft,
       },
     },
-  });
+  };
+  return original
+    ? patchDocx(original.bytes, { ...input, blocks })
+    : writeDocx({ ...input, blocks: plainBlocks(blocks) });
 }

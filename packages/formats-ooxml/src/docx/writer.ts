@@ -1,9 +1,20 @@
 import { addDocProps, type CoreProperties } from '../core-properties';
 import { CT, NS, REL } from '../namespaces';
 import { OpcPackage } from '../opc';
-import { createDocument, el, type ChildInput, type XmlElement } from '../xml';
+import {
+  createDocument,
+  el,
+  findChild,
+  getAttribute,
+  localName,
+  setAttribute,
+  type ChildInput,
+  type XmlElement,
+  type XmlNode,
+} from '../xml';
 import type {
   DocxBlock,
+  DocxPatchBlock,
   DocxImage,
   DocxParagraph,
   DocxRun,
@@ -26,6 +37,10 @@ const MAIN = '/word/document.xml';
 /** Per-write state: relationships for pictures and links, and the lists in use. */
 interface WriteContext {
   pkg: OpcPackage;
+  /** The main document part, source of picture and link relationships. */
+  main: string;
+  /** Added to new list ids so they don't collide with lists already in the package. */
+  numIdOffset: number;
   images: number;
   drawings: number;
   links: Map<string, string>;
@@ -81,11 +96,12 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
 };
 
 function drawingXml(image: DocxImage, ctx: WriteContext): XmlElement {
-  const n = ++ctx.images;
   const ext = IMAGE_EXTENSIONS[image.contentType] ?? 'bin';
-  const part = `/word/media/image${n}.${ext}`;
+  let part: string;
+  do part = `/word/media/image${++ctx.images}.${ext}`;
+  while (ctx.pkg.hasPart(part));
   ctx.pkg.writePart(part, image.data, image.contentType);
-  const rel = ctx.pkg.addRelationship(MAIN, REL.image, part);
+  const rel = ctx.pkg.addRelationship(ctx.main, REL.image, part);
   const id = ++ctx.drawings;
   const size = { cx: Math.round(image.width), cy: Math.round(image.height) };
   return el(
@@ -114,7 +130,7 @@ function drawingXml(image: DocxImage, ctx: WriteContext): XmlElement {
             el(
               'pic:nvPicPr',
               {},
-              el('pic:cNvPr', { id: 0, name: `image${n}.${ext}` }),
+              el('pic:cNvPr', { id: 0, name: part.slice(part.lastIndexOf('/') + 1) }),
               el('pic:cNvPicPr'),
             ),
             el(
@@ -166,7 +182,7 @@ function runsXml(runs: DocxRun[], ctx: WriteContext): XmlElement[] {
     else {
       let id = ctx.links.get(link);
       if (id === undefined) {
-        id = ctx.pkg.addRelationship(MAIN, REL.hyperlink, link, { external: true }).id;
+        id = ctx.pkg.addRelationship(ctx.main, REL.hyperlink, link, { external: true }).id;
         ctx.links.set(link, id);
       }
       out.push(el('w:hyperlink', { 'r:id': id, 'w:history': 1 }, xml));
@@ -194,10 +210,13 @@ function paragraphPropertiesXml(p: DocxParagraph, ctx: WriteContext): XmlElement
     toggle('w:pageBreakBefore', props.pageBreakBefore),
   ];
   if (p.numbering) {
-    const { numId, level, format, start } = p.numbering;
-    let levels = ctx.numbering.get(numId);
-    if (!levels) ctx.numbering.set(numId, (levels = new Map()));
-    if (!levels.has(level)) levels.set(level, { format, start });
+    const { level, format, start, existing } = p.numbering;
+    const numId = existing ? p.numbering.numId : p.numbering.numId + ctx.numIdOffset;
+    if (!existing) {
+      let levels = ctx.numbering.get(numId);
+      if (!levels) ctx.numbering.set(numId, (levels = new Map()));
+      if (!levels.has(level)) levels.set(level, { format, start });
+    }
     children.push(
       el('w:numPr', {}, el('w:ilvl', { 'w:val': level }), el('w:numId', { 'w:val': numId })),
     );
@@ -287,9 +306,10 @@ const BULLETS = ['•', 'o', '▪'];
 const ORDERED_FORMATS = ['decimal', 'lowerLetter', 'lowerRoman'];
 
 /** One abstract numbering per list (numId), with the levels the paragraphs asked for. */
-function numberingXml(numbering: WriteContext['numbering']): XmlElement {
+function numberingXml(numbering: WriteContext['numbering'], abstractBase = 0): XmlElement {
   const ids = [...numbering.keys()].sort((a, b) => a - b);
-  const abstracts = ids.map((numId, index) => {
+  const abstracts = ids.map((numId, i) => {
+    const index = abstractBase + i;
     const levels = numbering.get(numId)!;
     const bullet = (levels.get(0)?.format ?? [...levels.values()][0]?.format) === 'bullet';
     return el(
@@ -312,8 +332,8 @@ function numberingXml(numbering: WriteContext['numbering']): XmlElement {
       }),
     );
   });
-  const nums = ids.map((numId, index) =>
-    el('w:num', { 'w:numId': numId }, el('w:abstractNumId', { 'w:val': index })),
+  const nums = ids.map((numId, i) =>
+    el('w:num', { 'w:numId': numId }, el('w:abstractNumId', { 'w:val': abstractBase + i })),
   );
   return el('w:numbering', { 'xmlns:w': NS.w }, abstracts, nums);
 }
@@ -467,7 +487,7 @@ export function createDocxPackage(input: DocxWriteInput): OpcPackage {
   pkg.addRelationship('/', REL.officeDocument, MAIN);
   pkg.writeXml('/word/styles.xml', createDocument(stylesXml()), CT.docxStyles);
   pkg.addRelationship(MAIN, REL.styles, '/word/styles.xml');
-  const ctx: WriteContext = { pkg, images: 0, drawings: 0, links: new Map(), numbering: new Map() };
+  const ctx = newContext(pkg, MAIN);
   const body = input.blocks.map((b) => blockXml(b, ctx));
   const s = input.section;
   const margins = s?.margins ?? { top: 72, right: 72, bottom: 72, left: 72 };
@@ -511,4 +531,156 @@ export function createDocxPackage(input: DocxWriteInput): OpcPackage {
 /** Creates a new .docx file from paragraphs and tables. */
 export function writeDocx(input: DocxWriteInput): Uint8Array {
   return createDocxPackage(input).save();
+}
+
+function newContext(pkg: OpcPackage, main: string, numIdOffset = 0): WriteContext {
+  return { pkg, main, numIdOffset, images: 0, drawings: 0, links: new Map(), numbering: new Map() };
+}
+
+export interface DocxPatchInput {
+  /** The document body in order: unchanged originals as `raw` blocks, the rest regenerated. */
+  blocks: DocxPatchBlock[];
+  coreProperties?: CoreProperties;
+  /** New page size and margins for the final section; its other settings are kept. */
+  section?: DocxSection;
+}
+
+// Body children the reader turns into blocks. Everything else (bookmarks, permissions…) is kept.
+const READ_AS_BLOCKS = new Set(['p', 'tbl', 'sdt', 'customXml', 'sectPr']);
+
+function elementsNamed(parent: XmlElement, local: string): XmlElement[] {
+  return parent.children.filter(
+    (c): c is XmlElement => c.type === 'element' && localName(c.name) === local,
+  );
+}
+
+function maxIntAttribute(elements: XmlElement[], name: string): number {
+  return elements.reduce((max, e) => Math.max(max, Number(getAttribute(e, name)) || 0), 0);
+}
+
+/** Adds the lists new content uses to the package's numbering part, after its own. */
+function mergeNumbering(pkg: OpcPackage, ctx: WriteContext, abstractBase: number): void {
+  if (!ctx.numbering.size) return;
+  const added = numberingXml(ctx.numbering, abstractBase);
+  const part = pkg.findRelatedPart(ctx.main, REL.numbering);
+  if (!part) {
+    pkg.writeXml('/word/numbering.xml', createDocument(added), CT.docxNumbering);
+    pkg.addRelationship(ctx.main, REL.numbering, '/word/numbering.xml');
+    return;
+  }
+  const doc = pkg.readXml(part);
+  const children = doc.root.children;
+  const isNamed = (local: string) => (c: XmlNode) =>
+    c.type === 'element' && localName(c.name) === local;
+  // Schema order: every abstractNum comes before the first num.
+  let at = children.findIndex(isNamed('num'));
+  if (at < 0) at = children.length;
+  children.splice(at, 0, ...elementsNamed(added, 'abstractNum'));
+  let end = children.findIndex(isNamed('numIdMacAtCleanup'));
+  if (end < 0) end = children.length;
+  children.splice(end, 0, ...elementsNamed(added, 'num'));
+  pkg.writeXml(part, doc);
+}
+
+/** Adds the built-in styles new content may use and the package lacks. */
+function mergeStyles(pkg: OpcPackage, main: string): void {
+  const part = pkg.findRelatedPart(main, REL.styles);
+  if (!part) {
+    pkg.writeXml('/word/styles.xml', createDocument(stylesXml()), CT.docxStyles);
+    pkg.addRelationship(main, REL.styles, '/word/styles.xml');
+    return;
+  }
+  const doc = pkg.readXml(part);
+  const have = new Set(elementsNamed(doc.root, 'style').map((s) => getAttribute(s, 'w:styleId')));
+  const missing = elementsNamed(stylesXml(), 'style').filter(
+    (s) => !have.has(getAttribute(s, 'w:styleId')),
+  );
+  if (!missing.length) return;
+  doc.root.children.push(...missing);
+  pkg.writeXml(part, doc);
+}
+
+/** Updates page size and margins in the final section, keeping its other settings. */
+function patchSection(body: XmlElement, s: DocxSection): void {
+  let sectPr = findChild(body, NS.w, 'sectPr');
+  if (!sectPr) body.children.push((sectPr = el('w:sectPr')));
+  const section = sectPr;
+  const child = (local: string) => {
+    let found = findChild(section, NS.w, local);
+    if (!found) section.children.push((found = el(`w:${local}`)));
+    return found;
+  };
+  const pgSz = child('pgSz');
+  setAttribute(pgSz, 'w:w', String(toTwips(s.pageWidth)));
+  setAttribute(pgSz, 'w:h', String(toTwips(s.pageHeight)));
+  if (s.orientation === 'landscape') setAttribute(pgSz, 'w:orient', 'landscape');
+  else pgSz.attributes = pgSz.attributes.filter((a) => a.name !== 'w:orient');
+  const pgMar = child('pgMar');
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    setAttribute(pgMar, `w:${side}`, String(toTwips(s.margins[side])));
+  }
+  for (const [name, value] of [
+    ['w:header', '720'],
+    ['w:footer', '720'],
+    ['w:gutter', '0'],
+  ] as const) {
+    if (getAttribute(pgMar, name) === undefined) setAttribute(pgMar, name, value);
+  }
+}
+
+/**
+ * Saves edits on top of an existing .docx. Every part the edit doesn't touch (headers, footers,
+ * comments, footnotes, settings, theme, custom XML…) is kept, `raw` blocks are written back
+ * exactly as read, and only new or changed blocks are generated. New lists, styles, pictures and
+ * links are added next to the package's own without renumbering them.
+ */
+export function patchDocx(original: Uint8Array | OpcPackage, input: DocxPatchInput): Uint8Array {
+  const pkg = original instanceof OpcPackage ? original : OpcPackage.open(original);
+  const officeDocument = pkg.getRelationshipsByType('/', REL.officeDocument)[0];
+  if (!officeDocument) throw new Error('Not a word-processing package');
+  const main = pkg.resolveTarget('/', officeDocument.target);
+  const doc = pkg.readXml(main);
+  const body = findChild(doc.root, NS.w, 'body');
+  if (!body) throw new Error('The document has no body');
+
+  const numberingPart = pkg.findRelatedPart(main, REL.numbering);
+  const numbering = numberingPart ? pkg.readXml(numberingPart).root : undefined;
+  const ctx = newContext(
+    pkg,
+    main,
+    numbering ? maxIntAttribute(elementsNamed(numbering, 'num'), 'w:numId') : 0,
+  );
+  const abstracts = numbering ? elementsNamed(numbering, 'abstractNum') : [];
+  const abstractBase = abstracts.length ? maxIntAttribute(abstracts, 'w:abstractNumId') + 1 : 0;
+
+  const source = body.children;
+  const kept = source.flatMap((node, index) =>
+    node.type === 'element' && !READ_AS_BLOCKS.has(localName(node.name)) ? [{ index, node }] : [],
+  );
+  const out: XmlNode[] = [];
+  let k = 0;
+  for (const block of input.blocks) {
+    if (block.type === 'raw') {
+      // Markers such as bookmarks stay ahead of the block they preceded.
+      while (k < kept.length && kept[k]!.index < block.source) out.push(kept[k++]!.node);
+      const node = source[block.source];
+      if (node) out.push(node);
+    } else out.push(blockXml(block, ctx));
+  }
+  while (k < kept.length) out.push(kept[k++]!.node);
+  const sectPr = findChild(body, NS.w, 'sectPr');
+  body.children = sectPr ? [...out, sectPr] : out;
+  if (input.section) patchSection(body, input.section);
+  for (const [prefix, uri] of [
+    ['xmlns:r', NS.r],
+    ['xmlns:wp', NS.wp],
+  ] as const) {
+    if (getAttribute(doc.root, prefix) === undefined) setAttribute(doc.root, prefix, uri);
+  }
+  pkg.writeXml(main, doc);
+
+  mergeNumbering(pkg, ctx, abstractBase);
+  mergeStyles(pkg, main);
+  addDocProps(pkg, input.coreProperties ?? {});
+  return pkg.save();
 }

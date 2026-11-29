@@ -34,7 +34,15 @@ const PNG = bytesToDataUrl(
   'image/png',
 );
 
-const roundTrip = (node: ReturnType<typeof doc>) => docxToDoc(docToDocx(node)).doc.toJSON();
+/** JSON without where nodes came from in a docx (src/numId/source), for comparing content. */
+const plain = (json: unknown): unknown =>
+  JSON.parse(
+    JSON.stringify(json, (key, value: unknown) =>
+      key === 'src' || key === 'numId' || key === 'source' ? undefined : value,
+    ),
+  );
+
+const roundTrip = (node: ReturnType<typeof doc>) => plain(docxToDoc(docToDocx(node)).doc.toJSON());
 
 describe('docx round trip', () => {
   it('keeps paragraph styles, alignment, indents and spacing', () => {
@@ -61,7 +69,7 @@ describe('docx round trip', () => {
       pa({ align: 'right' }, 'Right'),
       p(),
     );
-    expect(roundTrip(d)).toEqual(d.toJSON());
+    expect(roundTrip(d)).toEqual(plain(d.toJSON()));
   });
 
   it('keeps every character format', () => {
@@ -85,7 +93,7 @@ describe('docx round trip', () => {
         'after break',
       ),
     );
-    expect(roundTrip(d)).toEqual(d.toJSON());
+    expect(roundTrip(d)).toEqual(plain(d.toJSON()));
   });
 
   it('keeps nested bullet and numbered lists', () => {
@@ -95,7 +103,7 @@ describe('docx round trip', () => {
       ol(3, li(p('three')), li(p('four'))),
       ol(1, li(p('new list'))),
     );
-    expect(roundTrip(d)).toEqual(d.toJSON());
+    expect(roundTrip(d)).toEqual(plain(d.toJSON()));
   });
 
   it('keeps tables with spans, merges, header rows and column widths', () => {
@@ -111,7 +119,7 @@ describe('docx round trip', () => {
       ),
       p(),
     );
-    expect(roundTrip(d)).toEqual(d.toJSON());
+    expect(roundTrip(d)).toEqual(plain(d.toJSON()));
   });
 
   it('keeps pictures, page breaks and page setup', () => {
@@ -128,7 +136,7 @@ describe('docx round trip', () => {
       pageBreak(),
       p('next page'),
     );
-    expect(roundTrip(d)).toEqual(d.toJSON());
+    expect(roundTrip(d)).toEqual(plain(d.toJSON()));
   });
 
   it('writes core properties and Word-compatible structures', () => {
@@ -138,7 +146,7 @@ describe('docx round trip', () => {
     const read = readDocx(bytes);
     expect(read.coreProperties.title).toBe('My report');
     expect((read.blocks[0] as DocxParagraph).headingLevel).toBe(1);
-    expect(read.blocks[1]).toEqual({
+    expect(plain(read.blocks[1])).toEqual({
       type: 'paragraph',
       runs: [{ properties: {}, content: [{ type: 'break', kind: 'page' }] }],
     });
@@ -152,13 +160,15 @@ describe('docx round trip', () => {
     expect(
       convertBlocks([{ type: 'paragraph', styleId: 'berschrift2', headingLevel: 2, runs: [] }]),
     ).toEqual([{ type: 'paragraph', attrs: { style: 'Heading2' } }]);
-    expect(docxToDoc(bytes).doc.toJSON()).toEqual(
-      doc(
-        pa({ style: 'Heading2' }, 'a'),
-        pageBreak(),
-        pa({ style: 'Heading2' }, 'b'),
-        pageBreak(),
-      ).toJSON(),
+    expect(plain(docxToDoc(bytes).doc.toJSON())).toEqual(
+      plain(
+        doc(
+          pa({ style: 'Heading2' }, 'a'),
+          pageBreak(),
+          pa({ style: 'Heading2' }, 'b'),
+          pageBreak(),
+        ).toJSON(),
+      ),
     );
   });
 });
@@ -244,9 +254,11 @@ describe('format dispatch', () => {
       ['a.md', 'md'],
     ] as const) {
       const bytes = serializeDocument(d, format, {});
-      expect(loadDocument(name, bytes).doc.toJSON()).toEqual(d.toJSON());
+      expect(plain(loadDocument(name, bytes).doc.toJSON())).toEqual(plain(d.toJSON()));
     }
-    expect(loadDocument('new.docx', new Uint8Array()).doc.toJSON()).toEqual(doc(p()).toJSON());
+    expect(plain(loadDocument('new.docx', new Uint8Array()).doc.toJSON())).toEqual(
+      plain(doc(p()).toJSON()),
+    );
   });
 
   it('converts data URLs', () => {

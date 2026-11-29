@@ -25,6 +25,7 @@ import { createEditorState } from './editor';
 import type { EditorFile, EditorHost } from './host';
 import {
   loadDocument,
+  type Loaded,
   SAVE_FORMATS,
   saveFormatFor,
   serializeDocument,
@@ -44,9 +45,7 @@ export interface WriterAppProps {
   host: EditorHost;
 }
 
-interface Initial {
-  doc: Node;
-  coreProperties: CoreProperties;
+interface Initial extends Loaded {
   error?: string;
 }
 
@@ -171,7 +170,7 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       delete props.modified;
       try {
         const doc = view.state.doc;
-        const data = serializeDocument(doc, target, props);
+        const data = serializeDocument(doc, target, props, initial.original);
         const saved = await hostRef.current.save(data, target, {
           saveAs: saveAs || !savedOnce.current,
         });
@@ -187,7 +186,7 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
         setStatus(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
       }
     },
-    [view, format, coreProperties, markDirty],
+    [view, format, coreProperties, markDirty, initial],
   );
 
   const page = (editorState?.doc.attrs ?? schema.topNodeType.create().attrs) as PageAttrs;

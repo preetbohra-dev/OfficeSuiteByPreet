@@ -1,7 +1,7 @@
 import type { CoreProperties } from '@workdeck/formats-ooxml';
 import type { Node } from 'prosemirror-model';
 import { schema } from '../schema';
-import { docToDocx, docxToDoc } from './docx';
+import { docToDocx, docxToDoc, type DocxOriginal } from './docx';
 import { docToMarkdown, markdownToDoc } from './markdown';
 import { docToText, textToDoc } from './text';
 
@@ -29,6 +29,8 @@ export function saveFormatFor(name: string | undefined): SaveFormat {
 export interface Loaded {
   doc: Node;
   coreProperties: CoreProperties;
+  /** The .docx it was opened from; saving as docx builds on it. */
+  original?: DocxOriginal;
 }
 
 const decoder = new TextDecoder();
@@ -55,8 +57,9 @@ export function serializeDocument(
   doc: Node,
   format: SaveFormat,
   coreProperties: CoreProperties,
+  original?: DocxOriginal,
 ): Uint8Array {
   if (format === 'txt') return encoder.encode(docToText(doc));
   if (format === 'md') return encoder.encode(docToMarkdown(doc));
-  return docToDocx(doc, coreProperties);
+  return docToDocx(doc, coreProperties, original);
 }
