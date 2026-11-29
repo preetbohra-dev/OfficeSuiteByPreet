@@ -1,8 +1,17 @@
 import type { GalleryItem, MenuItemDef, RibbonDefinition, RibbonGroup } from '@workdeck/ui';
 import { LAYOUTS, layoutPlaceholders } from '../model/layouts';
 import { setFill, setOutline } from '../model/ops';
-import { resolveColor, THEMES } from '../model/themes';
-import type { AutoShape, Direction, LayoutId, Presentation, Theme } from '../model/types';
+import { resolveColor, THEMES, tint } from '../model/themes';
+import type {
+  AutoShape,
+  ColorValue,
+  Direction,
+  Fill,
+  GradientFill,
+  LayoutId,
+  Presentation,
+  Theme,
+} from '../model/types';
 import {
   currentRun,
   EFFECTS,
@@ -97,11 +106,65 @@ const QUICK_STYLES: {
   { id: 'outline', label: 'Outline Only', fill: null, line: 'accent1', width: 2.25 },
 ];
 
+/** The colour a fill is based on: its colour, or a gradient's last stop. */
+function baseColor(fill: Fill | undefined): ColorValue {
+  if (fill?.type === 'solid') return fill.color;
+  if (fill?.type === 'gradient') return fill.stops.at(-1)?.color ?? 'accent1';
+  return 'accent1';
+}
+
+const GRADIENTS = [
+  { id: 'down', label: 'Linear Down', angle: 90 },
+  { id: 'right', label: 'Linear Right', angle: 0 },
+  { id: 'diagonal', label: 'Linear Diagonal', angle: 45 },
+  { id: 'radial', label: 'From Center', angle: 0, radial: true },
+] as const;
+
+/** Gradient presets running from a light tint of `base` to `base`, plus one to remove it. */
+function gradientItems(
+  theme: Theme,
+  base: ColorValue | undefined,
+  disabled: boolean,
+  apply: (g: GradientFill | undefined) => void,
+): MenuItemDef[] {
+  const color = base ?? 'accent1';
+  return [
+    ...GRADIENTS.map((p) => ({
+      id: `gradient-${p.id}`,
+      label: p.label,
+      disabled,
+      onSelect: () => {
+        const g: GradientFill = {
+          type: 'gradient',
+          angle: p.angle,
+          stops: [
+            { position: 0, color: tint(resolveColor(theme, color), 0.35) },
+            { position: 1, color },
+          ],
+        };
+        if ('radial' in p) g.radial = true;
+        apply(g);
+      },
+    })),
+    { id: 'gradient-none', label: 'No Gradient', disabled, onSelect: () => apply(undefined) },
+  ];
+}
+
 export function slidesRibbon(ctl: SlidesController, deck: Presentation): RibbonDefinition {
   const run = currentRun(ctl);
   const slide = ctl.store.currentSlide;
   const shapes = ctl.selectedShapes;
   const auto = shapes.find((s): s is AutoShape => s.type === 'shape');
+  const setBackground = (background: ColorValue | GradientFill | undefined) => {
+    const ids = ctl.targetSlideIds;
+    ctl.store.apply('Background', (d) => {
+      for (const s of d.slides) {
+        if (!ids.includes(s.id)) continue;
+        if (background) s.background = background;
+        else delete s.background;
+      }
+    });
+  };
   const theme = deck.theme;
   const transition = slide?.transition;
   const anim = selectedAnimation(ctl);
@@ -478,6 +541,18 @@ export function slidesRibbon(ctl: SlidesController, deck: Presentation): RibbonD
                 setFill(s, color ? { type: 'solid', color } : { type: 'none' }),
               ),
           },
+          {
+            type: 'menu',
+            id: 'shape-gradient',
+            label: 'Gradient',
+            icon: slidesIcon('fill', 16),
+            size: 'small',
+            items: gradientItems(theme, auto && baseColor(auto.fill), !ctl.hasSelection, (g) =>
+              applyShapes('Gradient', (s) =>
+                setFill(s, g ?? { type: 'solid', color: baseColor(auto?.fill) }),
+              ),
+            ),
+          },
         ],
       },
       {
@@ -718,17 +793,24 @@ export function slidesRibbon(ctl: SlidesController, deck: Presentation): RibbonD
                 icon: slidesIcon('background', 16),
                 keytip: 'B',
                 automaticLabel: 'Theme Background',
-                value: slide?.background ? resolveColor(theme, slide.background) : null,
-                onChange: (color) => {
-                  const ids = ctl.targetSlideIds;
-                  ctl.store.apply('Background', (d) => {
-                    for (const s of d.slides) {
-                      if (!ids.includes(s.id)) continue;
-                      if (color) s.background = color;
-                      else delete s.background;
-                    }
-                  });
-                },
+                value:
+                  typeof slide?.background === 'string'
+                    ? resolveColor(theme, slide.background)
+                    : null,
+                onChange: (color) => setBackground(color ?? undefined),
+              },
+              {
+                type: 'menu',
+                id: 'background-gradient',
+                label: 'Background Gradient',
+                icon: slidesIcon('background', 16),
+                size: 'small',
+                items: gradientItems(
+                  theme,
+                  typeof slide?.background === 'string' ? slide.background : undefined,
+                  !slide,
+                  setBackground,
+                ),
               },
             ],
           },

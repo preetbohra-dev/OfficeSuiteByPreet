@@ -20,6 +20,7 @@ import {
   setLayout,
   setShapeAnimation,
   setSlideSize,
+  dropDesign,
   slideIndex,
   textBodies,
   ungroupShapes,
@@ -575,7 +576,11 @@ export function buildRegistry(): CommandRegistry<Ctl> {
       id: `design.theme.${theme.id}`,
       label: `Theme: ${theme.name}`,
       isChecked: (ctl) => ctl.deck.theme.id === theme.id,
-      run: (ctl) => ctl.store.apply('Theme', (deck) => void (deck.theme = structuredClone(theme))),
+      run: (ctl) =>
+        ctl.store.apply('Theme', (deck) => {
+          deck.theme = structuredClone(theme);
+          dropDesign(deck);
+        }),
     })),
     {
       id: 'design.size.16x9',

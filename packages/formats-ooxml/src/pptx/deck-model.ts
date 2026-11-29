@@ -10,7 +10,23 @@ import type { CoreProperties } from '../core-properties';
 /** `srgb` is six hex digits (no `#`); `scheme` is a theme slot such as `accent1` or `tx1`. */
 export type PptxColor = { srgb: string } | { scheme: string };
 
-export type PptxFill = { type: 'none' } | { type: 'solid'; color: PptxColor };
+export interface PptxGradientStop {
+  /** 0 to 1 along the gradient. */
+  pos: number;
+  color: PptxColor;
+}
+
+export type PptxFill =
+  | { type: 'none' }
+  | { type: 'solid'; color: PptxColor }
+  | {
+      type: 'gradient';
+      stops: PptxGradientStop[];
+      /** Linear gradients: direction in clockwise degrees (0 = left to right). */
+      angle?: number;
+      /** Radial (`circle`) and other path gradients spread from the centre instead. */
+      path?: 'circle' | 'rect' | 'shape';
+    };
 
 export interface PptxLine {
   /** Absent = inherit from the shape style; `{ type: 'none' }` = no line. */
@@ -127,6 +143,34 @@ export interface PptxCarriedRelationship {
     data: Uint8Array;
     relationships: PptxCarriedRelationship[];
   };
+  /** Points back at a part already carried higher up the tree (a layout's master). */
+  back?: string;
+}
+
+export type PptxCarriedPart = NonNullable<PptxCarriedRelationship['part']>;
+
+/** One layout of a carried design, with what Workdeck needs to draw slides that use it. */
+export interface PptxDesignLayout {
+  /** Part name in the file it was read from; slides refer to it by `layoutPart`. */
+  part: string;
+  /** ST_SlideLayoutType. */
+  type: string;
+  name: string;
+  /** The layout's background, else the master's. */
+  background?: PptxFill;
+  /** Background picture, then master (unless the layout hides it) and layout drawings, without placeholders. */
+  drawings: PptxDrawing[];
+  placeholders: PptxLayoutPlaceholder[];
+}
+
+/**
+ * A slide master with its layouts and theme from a template, kept verbatim so its design
+ * (backgrounds, logos, text styles) survives a save.
+ */
+export interface PptxDesign {
+  /** The master part, carrying its layouts, theme and images. */
+  master: PptxCarriedPart;
+  layouts: PptxDesignLayout[];
 }
 
 /**
@@ -169,6 +213,8 @@ export interface PptxAnimation {
 export interface PptxDeckSlide {
   /** Layout type (ST_SlideLayoutType) of the slide's layout, e.g. `title`, `obj`, `blank`. */
   layoutType?: string;
+  /** The `PptxDesignLayout.part` of the slide's layout, when the deck carries a design. */
+  layoutPart?: string;
   layoutName?: string;
   hidden?: boolean;
   background?: PptxFill;
@@ -225,6 +271,8 @@ export interface PptxDeck {
    * blank). Ignored by the reader's output, which reports the layouts it found.
    */
   layouts?: PptxLayoutDefinition[];
+  /** The file's own master and layouts; when present they are written instead of `layouts`. */
+  design?: PptxDesign;
   coreProperties?: CoreProperties;
 }
 

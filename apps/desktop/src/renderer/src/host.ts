@@ -9,6 +9,7 @@ export interface EditorHost {
   setTitle(title: string): void;
   setDirty(dirty: boolean): void;
   print(): void;
+  openAudienceWindow?(): Window | null;
 }
 
 type HostApi = Pick<
@@ -55,6 +56,8 @@ export function createHost(
     setTitle: (title) => api.setTitle(title),
     setDirty: (dirty) => api.setDirty(dirty),
     print,
+    // The main process opens it on a second display, or refuses when there is none.
+    openAudienceWindow: () => window.open('about:blank', 'workdeck-audience'),
   };
 }
 

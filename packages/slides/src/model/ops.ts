@@ -1,5 +1,10 @@
 import { boundsOf, unionBounds, type Box } from './geometry';
-import { layoutPlaceholders } from './layouts';
+import {
+  designLayoutFor,
+  layoutPlaceholders,
+  placeholdersFor,
+  type PlaceholderSpec,
+} from './layouts';
 import { DEFAULT_THEME } from './themes';
 import type {
   Animation,
@@ -55,8 +60,12 @@ export function isTextEmpty(body: TextBody | undefined): boolean {
 
 const NO_OUTLINE: Outline = { color: null, width: 1 };
 
-export function createPlaceholders(layout: LayoutId, size: SlideSize): AutoShape[] {
-  return layoutPlaceholders(layout, size).map((spec) => ({
+export function createPlaceholders(
+  layout: LayoutId,
+  size: SlideSize,
+  specs: PlaceholderSpec[] = layoutPlaceholders(layout, size),
+): AutoShape[] {
+  return specs.map((spec) => ({
     id: newId('sh'),
     type: 'shape',
     name: spec.name,
@@ -211,6 +220,11 @@ export function addSlide(
   afterIndex = deck.slides.length - 1,
 ): Slide {
   const slide = createSlide(layout, deck.size);
+  const design = designLayoutFor(deck, layout);
+  if (design) {
+    slide.design = design.id;
+    slide.shapes = createPlaceholders(layout, deck.size, design.placeholders);
+  }
   deck.slides.splice(afterIndex + 1, 0, slide);
   return slide;
 }
@@ -295,7 +309,10 @@ const sameSlot = (a: AutoShape, role: string, idx: number | undefined) => {
 export function setLayout(deck: Presentation, slideId: string, layout: LayoutId): void {
   const slide = getSlide(deck, slideId);
   slide.layout = layout;
-  const specs = layoutPlaceholders(layout, deck.size);
+  const design = designLayoutFor(deck, layout);
+  if (design) slide.design = design.id;
+  else delete slide.design;
+  const specs = placeholdersFor(deck, slide);
   const used = new Set<string>();
   const added: Shape[] = [];
   for (const spec of specs) {
@@ -313,7 +330,7 @@ export function setLayout(deck: Presentation, slideId: string, layout: LayoutId)
         spec.idx === undefined ? { role: spec.role } : { role: spec.role, idx: spec.idx };
       match.name = spec.name;
     } else {
-      added.push(...createPlaceholders(layout, deck.size).filter((p) => p.name === spec.name));
+      added.push(...createPlaceholders(layout, deck.size, [spec]));
     }
   }
   slide.shapes = slide.shapes.filter(
@@ -579,7 +596,15 @@ export function setOutline(shape: Shape, outline: Partial<Outline>): void {
 }
 
 /** Changes the slide size, scaling and centring content to fit. */
+/** Leaves the template design behind (a new theme or slide size replaces it). */
+export function dropDesign(deck: Presentation): void {
+  delete deck.design;
+  for (const slide of deck.slides) delete slide.design;
+}
+
 export function setSlideSize(deck: Presentation, size: SlideSize): void {
+  // shortcut: the template's backgrounds and logos are not rescaled; the design is dropped instead.
+  dropDesign(deck);
   const old = deck.size;
   if (old.width === size.width && old.height === size.height) return;
   const k = Math.min(size.width / old.width, size.height / old.height);

@@ -83,6 +83,10 @@ function NotesEditor({
 /** Workdeck Slides: a complete presentation editor window. */
 export function SlidesApp({ file, host }: SlidesAppProps) {
   const [ctl] = useState(() => new SlidesController(host, file));
+  const openAudience = useMemo(
+    () => (host.openAudienceWindow ? () => host.openAudienceWindow!() : undefined),
+    [host],
+  );
   const [registry] = useState(buildRegistry);
   const storeVersion = useSyncExternalStore(
     useCallback((fn: () => void) => ctl.store.changed.on(fn), [ctl]),
@@ -435,6 +439,7 @@ export function SlidesApp({ file, host }: SlidesAppProps) {
             presenter={ui.show.presenter}
             onPresenterChange={(presenter) => ctl.setUi({ show: { ...ctl.ui.show!, presenter } })}
             onExit={() => ctl.setUi({ show: null })}
+            openAudience={openAudience}
           />
         )}
       </div>

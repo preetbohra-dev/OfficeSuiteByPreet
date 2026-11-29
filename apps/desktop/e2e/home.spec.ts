@@ -167,6 +167,66 @@ test('a new presentation saves as a .pptx with Ctrl+S', async () => {
   await expect(deck).toHaveTitle(/Pitch/);
 });
 
+test('with a second display the slide show goes there and this window presents', async () => {
+  app = await launch();
+  // Pretend a projector is attached next to the primary display.
+  await app.evaluate(({ screen }) => {
+    const main = screen.getPrimaryDisplay();
+    const projector = {
+      ...main,
+      id: main.id + 1,
+      bounds: { ...main.bounds, x: main.bounds.x + 40 },
+    };
+    screen.getAllDisplays = () => [main, projector];
+    screen.getDisplayMatching = () => main;
+  });
+  const home = await app.firstWindow();
+  const [deck] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank presentation/ }).click(),
+  ]);
+  await expect(deck.getByRole('tab', { name: 'Design', exact: true })).toBeVisible();
+  await deck.keyboard.press('ControlOrMeta+M');
+  const [audience] = await Promise.all([app.waitForEvent('window'), deck.keyboard.press('F5')]);
+  await expect(audience.getByRole('img', { name: 'Slide 1' })).toBeVisible();
+  const show = deck.getByRole('dialog', { name: 'Slide show' });
+  await expect(show.getByLabel('Speaker notes')).toBeVisible();
+  await expect(deck.getByText('Slide 1 of 2')).toBeVisible();
+  await expect(deck.getByRole('button', { name: 'Audience view' })).toHaveCount(0);
+
+  // Keys in either window move the show on.
+  await deck.keyboard.press('ArrowRight');
+  await expect(audience.getByRole('img', { name: 'Slide 2' })).toBeVisible();
+  await audience.keyboard.press('ArrowLeft');
+  await expect(deck.getByText('Slide 1 of 2')).toBeVisible();
+
+  // Ending the show closes the audience window.
+  await deck.keyboard.press('Escape');
+  await expect.poll(() => audience.isClosed()).toBe(true);
+  await expect(deck.getByRole('dialog', { name: 'Slide show' })).toHaveCount(0);
+});
+
+test('with one display the slide show stays in its window', async () => {
+  app = await launch();
+  await app.evaluate(({ screen }) => {
+    const main = screen.getPrimaryDisplay();
+    screen.getAllDisplays = () => [main];
+    screen.getDisplayMatching = () => main;
+  });
+  const home = await app.firstWindow();
+  const [deck] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank presentation/ }).click(),
+  ]);
+  await expect(deck.getByRole('tab', { name: 'Design', exact: true })).toBeVisible();
+  await deck.keyboard.press('F5');
+  await expect(
+    deck.getByRole('dialog', { name: 'Slide show' }).getByRole('img', { name: 'Slide 1' }),
+  ).toBeVisible();
+  expect(app.windows()).toHaveLength(2);
+  await deck.keyboard.press('Escape');
+});
+
 test('a new document takes typing and saves as a .docx', async () => {
   const target = join(userData, 'Letter.docx');
   app = await launch();

@@ -3,7 +3,7 @@ import { detectDocument } from '../detect';
 import { CT, REL } from '../namespaces';
 import { OpcPackage } from '../opc';
 import { contentTypes, R_TYPE, rels, XML_DECL, zipOf } from '../test-fixtures';
-import type { PptxDeck } from './deck-model';
+import type { PptxDeck, PptxDesignLayout } from './deck-model';
 import { readPptxDeck } from './deck-reader';
 import { PPTX_REL, standardPptxLayouts, writePptxDeck } from './deck-writer';
 import { readPptx } from './reader';
@@ -223,6 +223,7 @@ describe('writePptxDeck / readPptxDeck', () => {
     for (let i = 0; i < deck.slides.length; i++) {
       const rest = { ...back.slides[i]! };
       delete rest.layoutName;
+      delete rest.layoutPart;
       expect(rest).toEqual(deck.slides[i]);
     }
     // The simple text reader still understands the output.
@@ -346,5 +347,118 @@ describe('readPptxDeck on foreign files', () => {
     expect(slideXml).toContain('<a:off x="500" y="600"/>');
     const again = readPptxDeck(bytes).slides[0]!.drawings[3]!;
     expect(again).toMatchObject({ kind: 'unknown', xfrm: { x: 500, y: 600 } });
+  });
+});
+
+describe('template designs and gradients', () => {
+  /** A deck whose master has a logo bar and gradient background; layout 2 has a picture background and hides the master shapes. */
+  function template(): Uint8Array {
+    const pkg = OpcPackage.open(writePptxDeck({ ...sampleDeck(), slides: sampleDeck().slides }));
+    const master = '/ppt/slideMasters/slideMaster1.xml';
+    const layout2 = '/ppt/slideLayouts/slideLayout2.xml';
+    const text = (part: string) => new TextDecoder().decode(pkg.readPart(part));
+    const bar =
+      '<p:sp><p:nvSpPr><p:cNvPr id="90" name="Brand bar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>' +
+      '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="300000"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="AA0000"/></a:solidFill></p:spPr></p:sp>';
+    const gradient =
+      '<p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos="100000"><a:srgbClr val="000033"/></a:gs>' +
+      '<a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill><a:effectLst/></p:bgPr></p:bg>';
+    pkg.writePart(
+      master,
+      text(master)
+        .replace(/<p:cSld[^>]*>/, (m) => m + gradient)
+        .replace('</p:spTree>', bar + '</p:spTree>'),
+    );
+    pkg.writePart('/ppt/media/bg.png', PNG, 'image/png');
+    const rel = pkg.addRelationship(layout2, REL.image, '/ppt/media/bg.png');
+    pkg.writePart(
+      layout2,
+      text(layout2)
+        .replace('<p:sldLayout ', '<p:sldLayout showMasterSp="0" ')
+        .replace(
+          /<p:cSld[^>]*>/,
+          (m) =>
+            m +
+            `<p:bg><p:bgPr><a:blipFill><a:blip r:embed="${rel.id}"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>`,
+        ),
+    );
+    return pkg.save();
+  }
+
+  it('reads each layout with its decorations, background and placeholder boxes', () => {
+    const { design, slides } = readPptxDeck(template());
+    expect(design!.layouts.map((l) => l.type)).toEqual(
+      standardPptxLayouts(sampleDeck().slideSize).map((l) => l.type),
+    );
+    const [title, content] = design!.layouts as [PptxDesignLayout, PptxDesignLayout];
+    expect([title.name, content.name]).toEqual(['Title Slide', 'Title and Content']);
+    expect(title.background).toEqual({
+      type: 'gradient',
+      angle: 90,
+      stops: [
+        { pos: 0, color: { srgb: 'FFFFFF' } },
+        { pos: 1, color: { srgb: '000033' } },
+      ],
+    });
+    expect(title.drawings.map((d) => d.name)).toEqual(['Brand bar']);
+    expect(content.drawings.map((d) => [d.kind, d.name])).toEqual([['pic', 'Background']]);
+    expect(content.drawings[0]!.xfrm).toEqual({ x: 0, y: 0, cx: 12192000, cy: 6858000 });
+    expect(content.placeholders.map((p) => p.type)).toEqual(['title', 'obj']);
+    expect(slides.map((s) => s.layoutPart)).toEqual([title.part, content.part]);
+  });
+
+  it('writes the template master and layouts back unchanged, slides still on their layouts', () => {
+    const original = OpcPackage.open(template());
+    const deck = readPptxDeck(original);
+    deck.slides.reverse();
+    const pkg = OpcPackage.open(writePptxDeck(deck));
+    const master = '/ppt/slideMasters/slideMaster1.xml';
+    expect(pkg.readPart(master)).toEqual(original.readPart(master));
+    expect(pkg.readPart('/ppt/slideLayouts/slideLayout2.xml')).toEqual(
+      original.readPart('/ppt/slideLayouts/slideLayout2.xml'),
+    );
+    expect(pkg.findRelatedPart('/ppt/slideLayouts/slideLayout2.xml', REL.slideMaster)).toBe(master);
+    expect(pkg.findRelatedPart('/ppt/slides/slide1.xml', REL.slideLayout)).toBe(
+      '/ppt/slideLayouts/slideLayout2.xml',
+    );
+    expect(pkg.findRelatedPart('/ppt/presentation.xml', REL.theme)).toBe('/ppt/theme/theme1.xml');
+    // The slide picture does not overwrite the layout's background picture.
+    expect(pkg.readPart('/ppt/media/bg.png')).toEqual(PNG);
+    const back = readPptxDeck(pkg.save());
+    expect(back.design!.layouts[1]!.drawings[0]!.kind).toBe('pic');
+    expect(back.slides.map((s) => s.layoutType)).toEqual(['obj', 'title']);
+  });
+
+  it('round-trips gradient shape fills, linear and radial', () => {
+    const deck = sampleDeck();
+    const shape = deck.slides[0]!.drawings[0]!;
+    if (shape.kind !== 'sp') throw new Error('expected sp');
+    shape.fill = {
+      type: 'gradient',
+      angle: 45,
+      stops: [
+        { pos: 0, color: { scheme: 'accent1' } },
+        { pos: 0.5, color: { srgb: '00FF00' } },
+      ],
+    };
+    deck.slides[1]!.background = {
+      type: 'gradient',
+      path: 'circle',
+      stops: [{ pos: 0, color: { srgb: 'FFFFFF' } }],
+    };
+    const back = readPptxDeck(writePptxDeck(deck));
+    expect((back.slides[0]!.drawings[0] as { fill?: unknown }).fill).toEqual(shape.fill);
+    expect(back.slides[1]!.background).toEqual(deck.slides[1]!.background);
+  });
+
+  it('has no design for a file without layouts', () => {
+    const pkg = OpcPackage.open(writePptxDeck(sampleDeck()));
+    for (const r of pkg.getRelationshipsByType(
+      '/ppt/slideMasters/slideMaster1.xml',
+      REL.slideLayout,
+    ))
+      pkg.removeRelationship('/ppt/slideMasters/slideMaster1.xml', r.id);
+    expect(readPptxDeck(pkg.save()).design).toBeUndefined();
   });
 });
