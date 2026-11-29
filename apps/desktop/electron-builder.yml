@@ -35,8 +35,10 @@ win:
   target:
     - nsis
     - zip
-  # Unsigned on purpose (see docs/PLAN.md section 7).
-  signAndEditExecutable: false
+  # Embeds the icon and version info in the exe. With no certificate configured the
+  # build stays unsigned (see docs/PLAN.md section 7).
+  signAndEditExecutable: true
+  icon: build/icon.png
 nsis:
   oneClick: false
   perMachine: false
@@ -50,6 +52,7 @@ mac:
     - target: zip
       arch: universal
   category: public.app-category.productivity
+  icon: build/icon.png
   # Ad-hoc signature only: free, and required for Apple silicon to run the app.
   identity: '-'
   hardenedRuntime: false

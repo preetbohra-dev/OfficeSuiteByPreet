@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { APPS, DOCUMENT_KINDS, dirName, type RecentFile } from '../../shared/documents';
+import logoUrl from '../../../build/icon.svg';
 import { AppIcon } from './AppIcon';
 
 type Tab = 'recent' | 'pinned';
@@ -49,7 +50,10 @@ export function Home() {
   return (
     <div className="home">
       <nav className="home__rail" aria-label="Workdeck">
-        <div className="home__brand">Workdeck</div>
+        <div className="home__brand">
+          <img src={logoUrl} alt="" width={28} height={28} />
+          Workdeck
+        </div>
         <RailButton
           icon="⌂"
           label="Home"

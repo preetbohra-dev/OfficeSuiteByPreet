@@ -14,7 +14,8 @@
     "start": "electron-vite preview",
     "dist": "electron-vite build && electron-builder --publish never",
     "e2e": "electron-vite build && playwright test",
-    "postinstall": "node scripts/install-electron.cjs"
+    "postinstall": "node scripts/install-electron.cjs",
+    "icon": "electron scripts/render-icon.cjs build/icon.svg build/icon.png 1024"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

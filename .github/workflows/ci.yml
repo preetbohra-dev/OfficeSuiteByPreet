@@ -1,11 +1,16 @@
 name: CI
 
 # Format, lint, type-check, unit tests and the real app end to end, on both systems Workdeck ships for.
+# Runs on pull requests only: every change reaches main through a PR that already passed,
+# so re-running after the merge would only repeat the same work.
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
