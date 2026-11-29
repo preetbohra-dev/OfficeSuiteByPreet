@@ -109,6 +109,29 @@ describe('readDocx', () => {
     ]);
   });
 
+  it('reads mail merge fields, simple and complex, and leaves other fields as their result', () => {
+    const doc = readDocx(
+      docxOf(
+        '<w:p><w:r><w:t xml:space="preserve">Dear </w:t></w:r>' +
+          '<w:r><w:rPr><w:b/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r>' +
+          '<w:r><w:instrText xml:space="preserve"> MERGEFIELD First_Name \\* MERGEFORMAT </w:instrText></w:r>' +
+          '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>«First_Name»</w:t></w:r>' +
+          '<w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+          '<w:fldSimple w:instr=" MERGEFIELD &quot;Last Name&quot; "><w:r><w:t>«Last Name»</w:t></w:r></w:fldSimple>' +
+          '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> DATE </w:instrText></w:r>' +
+          '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>today</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>',
+      ),
+    );
+    const runs = (doc.blocks[0] as DocxParagraph).runs;
+    expect(runs.flatMap((r) => r.content).filter((c) => c.type !== 'text' || c.text)).toEqual([
+      { type: 'text', text: 'Dear ' },
+      { type: 'mergeField', name: 'First_Name' },
+      { type: 'mergeField', name: 'Last Name' },
+      { type: 'text', text: 'today' },
+    ]);
+    expect(paragraphText(doc.blocks[0] as DocxParagraph)).toBe('Dear «First_Name»«Last Name»today');
+  });
+
   it('falls back to HeadingN style ids when there is no styles part', () => {
     const doc = readDocx(docxOf(`<w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr></w:p>`));
     expect((doc.blocks[0] as DocxParagraph).headingLevel).toBe(3);

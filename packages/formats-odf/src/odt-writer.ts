@@ -142,6 +142,8 @@ function runContent(ctx: Context, run: DocxRun): ChildInput[] {
   for (const c of run.content) {
     if (c.type === 'text') out.push(...spaced(c.text));
     else if (c.type === 'tab') out.push(el('text:tab'));
+    // shortcut: merge fields are written as «name» text; ODF database fields are not used.
+    else if (c.type === 'mergeField') out.push(`«${c.name}»`);
     else if (c.type === 'break') {
       if (c.kind !== 'page') out.push(el('text:line-break'));
     } else if (c.type === 'footnote') {

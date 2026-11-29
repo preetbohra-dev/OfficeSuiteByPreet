@@ -97,6 +97,9 @@ function convertParagraph(node: Node, extraIndent: number): Paragraph {
         font: { size: r.style.fontSize * SCRIPT_SCALE },
       });
       footnotes.push({ offset, content: footnoteParagraphs(child.attrs.text as string) });
+    } else if (child.type === schema.nodes.merge_field) {
+      // shortcut: measured as one character (offsets stay document positions), not as «name».
+      content.push({ type: 'text', text: 'M' });
     } else if (child.type === schema.nodes.hard_break) {
       content.push({ type: 'text', text: '\n' });
     } else if (child.type === schema.nodes.image) {

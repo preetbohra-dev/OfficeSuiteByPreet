@@ -38,6 +38,7 @@ import {
 } from './commands';
 import { addComment, deleteAllComments, deleteComment, gotoComment } from './comments';
 import { insertFootnote } from './footnotes';
+import type { MergeData } from './mailmerge';
 import {
   acceptAllChanges,
   acceptChange,
@@ -82,6 +83,15 @@ export interface WriterCtx {
   setShowComments(on: boolean): void;
   /** Puts the cursor in the text of the footnote referenced at `pos`. */
   editFootnote(pos: number): void;
+  /** Mail merge recipients, once a list has been chosen. */
+  mergeData: MergeData | null;
+  pickRecipients(): void;
+  /** The record shown in place of the fields (0-based), or null when not previewing. */
+  previewRecord: number | null;
+  setPreviewRecord(record: number | null): void;
+  /** Saves one filled-in copy of the document per recipient as a new file. */
+  finishMerge(): void;
+  canExport: boolean;
 }
 
 /** Runs a ProseMirror command against the editor and gives focus back to the text. */
@@ -247,6 +257,40 @@ export function buildRegistry(): CommandRegistry<WriterCtx> {
       keywords: ['toc', 'contents', 'headings'],
       run: (ctx) => run(ctx, insertTableOfContents(ctx.pageOf)),
       isEnabled: (ctx) => !!ctx.editor,
+    },
+    {
+      id: 'mailings.recipients',
+      label: 'Select Recipients',
+      keywords: ['mail merge', 'data source', 'csv', 'contacts'],
+      run: (ctx) => ctx.pickRecipients(),
+    },
+    {
+      id: 'mailings.preview',
+      label: 'Preview Results',
+      keywords: ['mail merge'],
+      run: (ctx) => ctx.setPreviewRecord(ctx.previewRecord === null ? 0 : null),
+      isEnabled: (ctx) => !!ctx.mergeData?.records.length,
+      isChecked: (ctx) => ctx.previewRecord !== null,
+    },
+    {
+      id: 'mailings.previousRecord',
+      label: 'Previous Record',
+      run: (ctx) => ctx.setPreviewRecord(Math.max(0, (ctx.previewRecord ?? 0) - 1)),
+      isEnabled: (ctx) => (ctx.previewRecord ?? 0) > 0,
+    },
+    {
+      id: 'mailings.nextRecord',
+      label: 'Next Record',
+      run: (ctx) => ctx.setPreviewRecord((ctx.previewRecord ?? -1) + 1),
+      isEnabled: (ctx) =>
+        ctx.previewRecord !== null && ctx.previewRecord < (ctx.mergeData?.records.length ?? 0) - 1,
+    },
+    {
+      id: 'mailings.finish',
+      label: 'Finish & Merge',
+      keywords: ['mail merge', 'merge to new document'],
+      run: (ctx) => ctx.finishMerge(),
+      isEnabled: (ctx) => ctx.canExport && !!ctx.mergeData?.records.length,
     },
     {
       id: 'references.updateToc',

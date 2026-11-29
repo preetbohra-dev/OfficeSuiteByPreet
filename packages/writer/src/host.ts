@@ -17,6 +17,11 @@ export interface EditorHost {
   setTitle(title: string): void;
   setDirty(dirty: boolean): void;
   print(): void;
+  /**
+   * Saves bytes as a new file chosen by the user, without making it the window's document
+   * (mail merge results). Resolves to the file name, or undefined if cancelled.
+   */
+  exportFile?(data: Uint8Array, format: string, suggestedName: string): Promise<string | undefined>;
   /** Gives the host the document in its native format, for autosave and crash recovery. */
   registerSnapshot?(snapshot: () => Uint8Array): void;
 }

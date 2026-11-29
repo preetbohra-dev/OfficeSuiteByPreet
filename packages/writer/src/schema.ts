@@ -332,6 +332,25 @@ const nodes: Record<string, NodeSpec> = {
     ],
     toDOM: (node) => ['sup', { class: 'wd-footnote-ref', 'data-text': node.attrs.text }],
   },
+  /** A mail merge field, shown as «name» and filled from the recipient list when merging. */
+  merge_field: {
+    inline: true,
+    group: 'inline',
+    atom: true,
+    selectable: true,
+    attrs: { name: { default: '' } },
+    parseDOM: [
+      {
+        tag: 'span.wd-merge-field',
+        getAttrs: (dom) => ({ name: (dom as HTMLElement).dataset.name ?? '' }),
+      },
+    ],
+    toDOM: (node) => [
+      'span',
+      { class: 'wd-merge-field', 'data-name': node.attrs.name },
+      `«${node.attrs.name as string}»`,
+    ],
+  },
   image: {
     inline: true,
     group: 'inline',

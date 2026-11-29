@@ -19,6 +19,7 @@ import type { Node } from 'prosemirror-model';
 import type { EditorState, Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { mergeDocument, mergePreviewKey, parseMergeData, type MergeData } from './mailmerge';
 import { insertImage, insertTable, markAttr, setLink } from './commands';
 import { CommentsPane } from './components/CommentsPane';
 import { FindPanel } from './components/FindPanel';
@@ -88,6 +89,9 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
   const [showComments, setShowComments] = useState(true);
+  const [mergeData, setMergeData] = useState<MergeData | null>(null);
+  const [previewRecord, setPreviewRecord] = useState<number | null>(null);
+  const recipientsInput = useRef<HTMLInputElement>(null);
   const [footnoteFocus, setFootnoteFocus] = useState<number | null>(null);
   const clearFootnoteFocus = useCallback(() => setFootnoteFocus(null), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -181,6 +185,47 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
     });
   }, [view, spellcheck]);
 
+  // Previewing shows the chosen record's values in place of the fields.
+  useEffect(() => {
+    if (!view) return;
+    const record = previewRecord === null ? null : (mergeData?.records[previewRecord] ?? null);
+    view.dispatch(view.state.tr.setMeta(mergePreviewKey, record).setMeta('addToHistory', false));
+  }, [view, mergeData, previewRecord]);
+
+  const finishMerge = useCallback(async () => {
+    if (!view || !mergeData || !hostRef.current.exportFile) return;
+    const merged = mergeDocument(view.state.doc, mergeData);
+    const props: CoreProperties = { ...coreProperties };
+    delete props.modified;
+    const stem = name.replace(/\.[^.]+$/, '');
+    try {
+      const saved = await hostRef.current.exportFile(
+        serializeDocument(merged, 'docx', props),
+        'docx',
+        `${stem} (merged).docx`,
+      );
+      if (saved) setStatus(`Merged ${mergeData.records.length} recipients into ${saved}`);
+    } catch (e) {
+      setStatus(`Merge failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, [view, mergeData, coreProperties, name]);
+
+  const onRecipients = (input: HTMLInputElement) => {
+    const picked = input.files?.[0];
+    input.value = '';
+    if (!picked) return;
+    void picked.arrayBuffer().then((buffer) => {
+      try {
+        const data = parseMergeData(picked.name, new Uint8Array(buffer));
+        setMergeData(data);
+        setPreviewRecord(null);
+        setStatus(`${data.records.length} recipients from ${picked.name}`);
+      } catch (e) {
+        setStatus(`Could not use ${picked.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+  };
+
   const save = useCallback(
     async (saveAs: boolean, as?: SaveFormat) => {
       if (!view) return;
@@ -249,9 +294,25 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       showComments,
       setShowComments,
       editFootnote: setFootnoteFocus,
+      mergeData,
+      pickRecipients: () => recipientsInput.current?.click(),
+      previewRecord,
+      setPreviewRecord,
+      finishMerge: () => void finishMerge(),
+      canExport: !!host.exportFile,
     }),
     // editorState is a dependency so command-bound controls re-read their state.
-    [view, save, spellcheck, zoom, editorState, host.userName, showComments],
+    [
+      view,
+      save,
+      spellcheck,
+      zoom,
+      editorState,
+      host.userName,
+      showComments,
+      mergeData,
+      previewRecord,
+    ],
   );
 
   const currentDoc = editorState?.doc;
@@ -506,6 +567,15 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
             views: [{ id: 'print', label: 'Print Layout', icon: 'printLayout' }],
           }}
           zoom={{ value: zoom, onChange: setZoom }}
+        />
+        <input
+          ref={recipientsInput}
+          type="file"
+          accept=".csv,.tsv,.txt,.xlsx"
+          hidden
+          aria-hidden="true"
+          data-testid="recipients-input"
+          onChange={(e) => onRecipients(e.currentTarget)}
         />
         <input
           ref={pictureInput}

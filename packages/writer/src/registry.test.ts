@@ -38,6 +38,12 @@ function ctxFor(state: EditorState): WriterCtx & { editor: EditorLike } {
     showComments: true,
     setShowComments: noop,
     editFootnote: noop,
+    mergeData: null,
+    pickRecipients: noop,
+    previewRecord: null,
+    setPreviewRecord: noop,
+    finishMerge: noop,
+    canExport: false,
   };
 }
 

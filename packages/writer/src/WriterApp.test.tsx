@@ -41,6 +41,7 @@ describe('WriterApp', () => {
       'Layout',
       'References',
       'Review',
+      'Mailings',
       'View',
     ]);
     expect(screen.getByText('4 words')).toBeTruthy();

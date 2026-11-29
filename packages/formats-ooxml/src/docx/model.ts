@@ -39,7 +39,9 @@ export type RunContent =
   | { type: 'break'; kind: 'line' | 'page' | 'column' }
   | { type: 'image'; image: DocxImage }
   /** A footnote reference (`w:footnoteReference`); the note is in `DocxDocument.footnotes`. */
-  | { type: 'footnote'; id: number };
+  | { type: 'footnote'; id: number }
+  /** A mail merge field (`MERGEFIELD name`), filled from a data source when merging. */
+  | { type: 'mergeField'; name: string };
 
 export interface DocxRun {
   properties: RunProperties;
@@ -210,6 +212,7 @@ export function runText(run: DocxRun): string {
     else if (c.type === 'tab') out += '\t';
     else if (c.type === 'image') out += '￼';
     else if (c.type === 'footnote') continue;
+    else if (c.type === 'mergeField') out += `«${c.name}»`;
     else out += c.kind === 'page' ? '\f' : '\n';
   }
   return out;
