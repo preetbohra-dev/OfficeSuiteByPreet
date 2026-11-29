@@ -113,6 +113,12 @@ export function Home() {
           active={section === 'open'}
           onClick={() => void api.showOpenDialog()}
         />
+        <RailButton
+          icon="✎"
+          label="Notes"
+          active={false}
+          onClick={() => void api.openWindow({ view: 'notes' })}
+        />
         <div className="home__rail-spacer" />
         <div className="home__version">Version {api.version}</div>
       </nav>

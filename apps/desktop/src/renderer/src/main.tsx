@@ -6,6 +6,7 @@ import { targetFromSearch } from '../../shared/documents';
 import { DocumentWindow } from './DocumentWindow';
 import { loadDefaultFonts, registerOfficeFonts } from './fonts';
 import { Home } from './Home';
+import { NotesWindow } from './NotesWindow';
 import { forwardMenuCommands } from './host';
 import './styles.css';
 
@@ -18,11 +19,15 @@ setPdfWorker(pdfWorker);
 registerOfficeFonts();
 
 // Documents lay out once the default fonts are ready, so page breaks are right from the start.
-void (target.view === 'home' ? Promise.resolve() : loadDefaultFonts()).then(() =>
+void (
+  target.view === 'home' || target.view === 'notes' ? Promise.resolve() : loadDefaultFonts()
+).then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       {target.view === 'home' ? (
         <Home />
+      ) : target.view === 'notes' ? (
+        <NotesWindow />
       ) : (
         <DocumentWindow
           kind={target.view}
