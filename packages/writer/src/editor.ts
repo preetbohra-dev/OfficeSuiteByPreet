@@ -17,6 +17,7 @@ import { insertHardBreak } from './commands';
 import { findPlugin } from './find';
 import { paginationPlugin, type PaginationOptions } from './layout/pagination';
 import { schema } from './schema';
+import { mergePreviewPlugin } from './mailmerge';
 
 const insertTab: Command = (state, dispatch) => {
   if (dispatch) dispatch(state.tr.insertText('\t').scrollIntoView());
@@ -77,6 +78,7 @@ export function createPlugins(setup: EditorSetup = {}): Plugin[] {
     tableEditing(),
     gapCursor(),
     findPlugin(),
+    mergePreviewPlugin(),
   ];
   if (setup.pagination) plugins.push(paginationPlugin(setup.pagination));
   return plugins;

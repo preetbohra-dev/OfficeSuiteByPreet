@@ -14,6 +14,7 @@ import {
   styleAt,
   insertTable,
 } from './commands';
+import { insertMergeField } from './mailmerge';
 import { run, type WriterCtx } from './registry';
 import { A4, LETTER, schema, type PageAttrs } from './schema';
 import { PARAGRAPH_STYLES } from './styles';
@@ -745,6 +746,100 @@ export function writerRibbon(
                 label: 'Show Comments',
                 icon: 'comment',
                 keytip: 'P',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'mailings',
+        label: 'Mailings',
+        keytip: 'M',
+        groups: [
+          {
+            id: 'start',
+            label: 'Start Mail Merge',
+            controls: [
+              {
+                type: 'button',
+                id: 'merge-recipients',
+                command: 'mailings.recipients',
+                icon: 'table',
+                size: 'large',
+                keytip: 'R',
+              },
+            ],
+          },
+          {
+            id: 'fields',
+            label: 'Write & Insert Fields',
+            controls: [
+              {
+                type: 'menu',
+                id: 'merge-field',
+                label: 'Insert Merge Field',
+                icon: 'insert',
+                size: 'large',
+                keytip: 'I',
+                items: (ctx.mergeData?.fields ?? []).length
+                  ? ctx.mergeData!.fields.map((field) => ({
+                      id: `merge-field-${field}`,
+                      label: field,
+                      onSelect: () => exec(insertMergeField(field)),
+                    }))
+                  : [
+                      {
+                        id: 'merge-field-none',
+                        label: 'Select recipients first',
+                        disabled: true,
+                        onSelect: () => {},
+                      },
+                    ],
+              },
+            ],
+          },
+          {
+            id: 'preview',
+            label: 'Preview Results',
+            controls: [
+              {
+                type: 'toggle',
+                id: 'merge-preview',
+                command: 'mailings.preview',
+                icon: 'readMode',
+                size: 'large',
+                keytip: 'P',
+              },
+              {
+                type: 'button',
+                id: 'merge-prev',
+                command: 'mailings.previousRecord',
+                label: 'Previous',
+                icon: 'chevronLeft',
+              },
+              {
+                type: 'button',
+                id: 'merge-next',
+                command: 'mailings.nextRecord',
+                label:
+                  ctx.previewRecord === null
+                    ? 'Next'
+                    : `Next (${ctx.previewRecord + 1} of ${ctx.mergeData?.records.length ?? 0})`,
+                icon: 'chevronRight',
+              },
+            ],
+          },
+          {
+            id: 'finish',
+            label: 'Finish',
+            controls: [
+              {
+                type: 'button',
+                id: 'merge-finish',
+                command: 'mailings.finish',
+                icon: 'save',
+                size: 'large',
+                keytip: 'F',
               },
             ],
           },

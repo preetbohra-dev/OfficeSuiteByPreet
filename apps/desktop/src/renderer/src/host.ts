@@ -12,6 +12,8 @@ export interface EditorHost {
   openAudienceWindow?(): Window | null;
   /** The editor's document in its native format, for autosave. */
   registerSnapshot?(snapshot: () => Uint8Array): void;
+  /** Saves a new file the user chooses, leaving the window's own file as it is. */
+  exportFile?(data: Uint8Array, format: string, suggestedName: string): Promise<string | undefined>;
 }
 
 type HostApi = Pick<
@@ -86,6 +88,12 @@ export function createHost(
     setDirty: (dirty) => {
       api.setDirty(dirty || unsaved);
       track(dirty || unsaved);
+    },
+    async exportFile(data, format, suggestedName) {
+      const target = await api.showSaveDialog(kind, withExtension(suggestedName, format));
+      if (!target) return undefined;
+      await api.writeFile(target, data);
+      return baseName(target);
     },
     registerSnapshot: (fn) => {
       snapshot = fn;

@@ -156,6 +156,8 @@ function inlineSegments(runs: DocxRun[], notes: Notes): NodeJSON[][] {
       } else if (c.type === 'tab') push(withMarks({ type: 'text', text: '\t' }));
       else if (c.type === 'footnote') {
         push({ type: 'footnote', attrs: { id: c.id, text: notes.get(c.id) ?? '' } });
+      } else if (c.type === 'mergeField') {
+        push(withMarks({ type: 'merge_field', attrs: { name: c.name } }));
       } else if (c.type === 'image') {
         push({
           type: 'image',
@@ -485,6 +487,8 @@ function runsOf(paragraph: Node, state: ExportState): DocxRun[] {
     } else if (child.type.name === 'footnote') {
       run.properties = { vertAlign: 'superscript' };
       run.content.push({ type: 'footnote', id: footnoteId(child, state) });
+    } else if (child.type.name === 'merge_field') {
+      run.content.push({ type: 'mergeField', name: child.attrs.name as string });
     } else if (child.type.name === 'image') {
       const { data, contentType } = dataUrlToBytes(child.attrs.src as string);
       run.content.push({

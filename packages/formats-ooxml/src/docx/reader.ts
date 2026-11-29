@@ -64,6 +64,14 @@ interface ReadContext {
   openComments: Set<number>;
   /** Comments seen in the body block being read (see `DocxParagraph.commentIds`). */
   touchedComments: Set<number>;
+  /** A complex field (`w:fldChar`) being read: its instruction, and whether its result follows. */
+  field?: { instr: string; result: boolean; merge?: string };
+}
+
+/** The field name of a `MERGEFIELD` instruction. */
+function mergeFieldName(instr: string): string | undefined {
+  const m = /^\s*MERGEFIELD\s+(?:"([^"]+)"|([^\s\\]+))/i.exec(instr);
+  return m ? (m[1] ?? m[2]) : undefined;
 }
 
 /** Word nests tables at most 63 deep; deeper files are malformed and would overflow the stack. */
@@ -341,6 +349,37 @@ function collectRuns(
     if (!inNamespace(c, W)) continue;
     const local = localName(c.name);
     if (local === 'r') {
+      // Complex fields: a merge field's instruction becomes one field, its shown result is dropped.
+      // shortcut: fields nested inside other fields are read as their outer field only.
+      for (const part of c.children) {
+        if (!inNamespace(part, W)) continue;
+        const kind = localName(part.name);
+        if (kind === 'fldChar') {
+          const type = getAttributeNS(part, W, 'fldCharType');
+          if (type === 'begin') ctx.field = { instr: '', result: false };
+          else if (type === 'separate' && ctx.field) {
+            ctx.field.result = true;
+            ctx.field.merge = mergeFieldName(ctx.field.instr);
+            if (ctx.field.merge) {
+              out.push({
+                properties: readRun(c, ctx).properties,
+                content: [{ type: 'mergeField', name: ctx.field.merge }],
+              });
+            }
+          } else if (type === 'end' && ctx.field) {
+            const name = ctx.field.result ? undefined : mergeFieldName(ctx.field.instr);
+            if (name)
+              out.push({
+                properties: readRun(c, ctx).properties,
+                content: [{ type: 'mergeField', name }],
+              });
+            ctx.field = undefined;
+          }
+        } else if (kind === 'instrText' && ctx.field) {
+          ctx.field.instr += textContent(part);
+        }
+      }
+      if (ctx.field?.merge && ctx.field.result) continue;
       const run = readRun(c, ctx);
       if (link !== undefined) run.link = link;
       if (revision) run.revision = revision;
@@ -360,6 +399,12 @@ function collectRuns(
       const date = getAttributeNS(c, W, 'date');
       if (date) change.date = date;
       collectRuns(c, out, ctx, link, change);
+    } else if (local === 'fldSimple' && mergeFieldName(getAttributeNS(c, W, 'instr') ?? '')) {
+      const inner = findChild(c, W, 'r');
+      out.push({
+        properties: inner ? readRun(inner, ctx).properties : {},
+        content: [{ type: 'mergeField', name: mergeFieldName(getAttributeNS(c, W, 'instr')!)! }],
+      });
     } else if (RUN_CONTAINERS.has(local)) collectRuns(c, out, ctx, link, revision);
     else if (local === 'sdt') {
       const content = findChild(c, W, 'sdtContent');

@@ -591,3 +591,20 @@
   color: #b91c1c;
   text-decoration: line-through;
 }
+
+/* ---------- Mail merge ---------- */
+
+.wd-merge-field {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--wd-accent, #4f46e5) 14%, transparent);
+}
+
+/* Previewing a record: the chip's «name» gives way to the record's value. */
+.wd-merge-field.is-preview {
+  font-size: 0;
+  background: none;
+}
+.wd-merge-field.is-preview::after {
+  content: attr(data-value);
+  font-size: var(--wd-merge-size, 1rem);
+}

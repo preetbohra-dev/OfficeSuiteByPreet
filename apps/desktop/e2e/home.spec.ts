@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from '@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createServer } from 'node:http';
+import { unzipSync } from 'fflate';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
@@ -431,6 +432,42 @@ test('a file never saved over has no earlier versions', async () => {
   await home.getByRole('row', { name: /Fresh\.csv/ }).hover();
   await home.getByRole('button', { name: 'Version history' }).click();
   await expect(home.getByText(/No earlier versions yet/)).toBeVisible();
+});
+
+test('mail merge fills a letter from a CSV and saves one page per recipient', async () => {
+  const merged = join(userData, 'Letters.docx');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, merged);
+  const doc = await typeNewDocument('Dear ');
+  await doc.getByTestId('recipients-input').setInputFiles({
+    name: 'people.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'Name,City' + String.fromCharCode(10) + 'Ada,Oslo' + String.fromCharCode(10) + 'Bo,Rome',
+    ),
+  });
+  await expect(doc.getByText('2 recipients from people.csv')).toBeVisible();
+  await doc.getByRole('tab', { name: 'Mailings' }).click();
+  await doc.getByRole('button', { name: 'Insert Merge Field' }).click();
+  await doc.getByRole('menuitem', { name: 'Name' }).click();
+  const page = doc.locator('[contenteditable="true"]').first();
+  await expect(page).toContainText('Dear «Name»');
+
+  await doc.getByRole('button', { name: 'Preview Results' }).click();
+  await expect(page.locator('.wd-merge-field')).toHaveAttribute('data-value', 'Ada');
+  await doc.getByRole('button', { name: /Next/ }).click();
+  await expect(page.locator('.wd-merge-field')).toHaveAttribute('data-value', 'Bo');
+
+  await doc.getByRole('button', { name: 'Finish & Merge' }).click();
+  await expect.poll(() => existsSync(merged)).toBe(true);
+  const xml = new TextDecoder().decode(unzipSync(readFileSync(merged))['word/document.xml']);
+  expect(xml).toContain('Ada');
+  expect(xml).toContain('Bo');
+  expect(xml).toContain('w:type="page"');
+  // The window still holds the letter, not the merged file.
+  await expect(doc).toHaveTitle(/Document1/);
 });
 
 test('a file passed on the command line opens and joins the recent list', async () => {

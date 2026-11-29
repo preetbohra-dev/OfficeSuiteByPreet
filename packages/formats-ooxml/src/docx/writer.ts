@@ -168,6 +168,16 @@ function drawingXml(image: DocxImage, ctx: WriteContext): XmlElement {
 }
 
 function runXml(run: DocxRun, ctx: WriteContext): XmlElement {
+  const field =
+    run.content.length === 1 && run.content[0]!.type === 'mergeField' ? run.content[0] : undefined;
+  if (field) {
+    // A merge field, showing «name» until the document is merged.
+    return el(
+      'w:fldSimple',
+      { 'w:instr': ` MERGEFIELD ${/\s/.test(field.name) ? `"${field.name}"` : field.name} ` },
+      el('w:r', {}, runPropertiesXml(run.properties), el('w:t', {}, `«${field.name}»`)),
+    );
+  }
   const children: XmlElement[] = [];
   // Deleted text is kept as w:delText.
   const textName = run.revision?.kind === 'delete' ? 'w:delText' : 'w:t';
@@ -181,6 +191,8 @@ function runXml(run: DocxRun, ctx: WriteContext): XmlElement {
       children.push(drawingXml(c.image, ctx));
     } else if (c.type === 'footnote') {
       children.push(el('w:footnoteReference', { 'w:id': c.id }));
+    } else if (c.type === 'mergeField') {
+      children.push(el(textName, {}, `«${c.name}»`));
     } else {
       children.push(el('w:br', c.kind === 'line' ? {} : { 'w:type': c.kind }));
     }
