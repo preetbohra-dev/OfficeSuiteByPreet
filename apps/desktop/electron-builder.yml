@@ -31,6 +31,12 @@ fileAssociations:
   - ext: odp
     name: OpenDocument Presentation
     role: Editor
+  - ext: rtf
+    name: Rich Text Document
+    role: Editor
+  - ext: pdf
+    name: PDF Document
+    role: Viewer
 win:
   target:
     - nsis

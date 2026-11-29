@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { setPdfWorker } from '@workdeck/pdf';
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { targetFromSearch } from '../../shared/documents';
 import { DocumentWindow } from './DocumentWindow';
 import { loadDefaultFonts, registerOfficeFonts } from './fonts';
@@ -12,6 +14,7 @@ document.documentElement.dataset.platform = window.workdeck.platform;
 // Picks the app's accent colour from @workdeck/ui (Writer indigo, Sheets amber, Slides rose).
 if (target.view !== 'home') document.documentElement.dataset.wdApp = target.view;
 forwardMenuCommands(window.workdeck);
+setPdfWorker(pdfWorker);
 registerOfficeFonts();
 
 // Documents lay out once the default fonts are ready, so page breaks are right from the start.

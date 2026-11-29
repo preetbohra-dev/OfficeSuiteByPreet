@@ -17,6 +17,7 @@
   --writer: #4f46e5;
   --sheets: #b45309;
   --slides: #be185d;
+  --pdf: #b91c1c;
   color-scheme: light;
 }
 
@@ -34,6 +35,7 @@
     --writer: #818cf8;
     --sheets: #f59e0b;
     --slides: #f472b6;
+    --pdf: #f87171;
     color-scheme: dark;
   }
 }
@@ -85,6 +87,9 @@ h2 {
 }
 .app-icon--sheets .app-icon__bg {
   fill: var(--sheets);
+}
+.app-icon--pdf .app-icon__bg {
+  fill: var(--pdf);
 }
 .app-icon--slides .app-icon__bg {
   fill: var(--slides);

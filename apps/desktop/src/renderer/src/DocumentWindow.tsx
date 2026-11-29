@@ -3,6 +3,8 @@ import { SheetsApp } from '@workdeck/sheets';
 import '@workdeck/sheets/styles.css';
 import { SlidesApp } from '@workdeck/slides';
 import '@workdeck/slides/styles.css';
+import { PdfApp } from '@workdeck/pdf';
+import '@workdeck/pdf/styles.css';
 import { WriterApp } from '@workdeck/writer';
 import '@workdeck/writer/styles.css';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,7 +12,7 @@ import { APPS, type DocumentKind, type OpenedFile } from '../../shared/documents
 import { AppIcon } from './AppIcon';
 import { createHost } from './host';
 
-const EDITORS = { writer: WriterApp, sheets: SheetsApp, slides: SlidesApp };
+const EDITORS = { writer: WriterApp, sheets: SheetsApp, slides: SlidesApp, pdf: PdfApp };
 
 /**
  * One document window: reads the file through the approved-path bridge, then mounts

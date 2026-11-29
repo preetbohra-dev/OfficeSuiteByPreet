@@ -1,6 +1,6 @@
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron';
 import { IPC } from '../shared/api';
-import { APPS, DOCUMENT_KINDS, type DocumentKind } from '../shared/documents';
+import { APPS, EDITOR_KINDS, type DocumentKind } from '../shared/documents';
 import type { ThemeChoice } from './theme';
 
 interface MenuActions {
@@ -18,7 +18,7 @@ function send(command: string): void {
 
 export function buildMenu(actions: MenuActions): void {
   const isMac = process.platform === 'darwin';
-  const newItems: MenuItemConstructorOptions[] = DOCUMENT_KINDS.map((kind, i) => ({
+  const newItems: MenuItemConstructorOptions[] = EDITOR_KINDS.map((kind, i) => ({
     label: `New ${APPS[kind].label}`,
     accelerator: i === 0 ? 'CmdOrCtrl+N' : undefined,
     click: () => actions.newDocument(kind),
