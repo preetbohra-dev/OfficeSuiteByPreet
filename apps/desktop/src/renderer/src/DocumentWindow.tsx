@@ -1,6 +1,8 @@
 import { SlidesApp } from '@workdeck/slides';
 import '@workdeck/ui/styles.css';
 import '@workdeck/slides/styles.css';
+import { WriterApp } from '@workdeck/writer';
+import '@workdeck/writer/styles.css';
 import { UiDemo } from '@workdeck/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { APPS, type DocumentKind, type OpenedFile } from '../../shared/documents';
@@ -45,11 +47,12 @@ export function DocumentWindow({ kind, path }: { kind: DocumentKind; path?: stri
   }
   if (loading) return <div className={`doc-window doc-window--${kind}`} aria-busy="true" />;
 
-  if (kind === 'slides') {
+  if (kind === 'slides' || kind === 'writer') {
+    const Editor = kind === 'slides' ? SlidesApp : WriterApp;
     return (
       <div className={`doc-window doc-window--${kind}`}>
         <div className="doc-window__chrome">
-          <SlidesApp file={file && { name: file.name, data: file.data }} host={host} />
+          <Editor file={file && { name: file.name, data: file.data }} host={host} />
         </div>
       </div>
     );
