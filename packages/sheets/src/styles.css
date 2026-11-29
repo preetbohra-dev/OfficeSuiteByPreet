@@ -1,0 +1,556 @@
+/*
+ * Workdeck Sheets. Builds on @workdeck/ui's tokens; Sheets tints the chrome green like Excel.
+ * The grid itself stays white in every theme (it is the document).
+ */
+
+.ws-app {
+  --wd-accent: #107c41;
+  --wd-accent-hover: #0c6b37;
+  --wd-accent-soft: #d3ead9;
+  --ws-grid-border: var(--wd-border);
+  height: 100%;
+  position: relative;
+}
+
+.ws-app .ws-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.ws-app .wd-rb-btn--large .ws-icon,
+.ws-app .wd-rb-split--large .ws-icon {
+  width: 32px;
+  height: 32px;
+  stroke-width: 1.1;
+}
+
+/* ---------- Formula bar ---------- */
+
+.ws-formula-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px 6px;
+  background: var(--wd-surface);
+  border-bottom: 1px solid var(--wd-border);
+  min-height: 30px;
+}
+
+.ws-namebox {
+  width: 110px;
+  flex: none;
+  font: inherit;
+  padding: 2px 6px;
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+  background: var(--wd-surface);
+  color: var(--wd-text);
+}
+
+.ws-fbar-buttons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-right: 1px solid var(--wd-border);
+  padding-right: 4px;
+}
+
+.ws-fbar-buttons button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--wd-radius);
+  background: transparent;
+  color: var(--wd-text);
+  cursor: pointer;
+}
+
+.ws-fbar-buttons button:hover:not(:disabled) {
+  background: var(--wd-hover);
+}
+
+.ws-fbar-buttons button:disabled {
+  color: var(--wd-text-disabled);
+  cursor: default;
+}
+
+.ws-fx i {
+  font-family: Georgia, serif;
+  font-weight: 600;
+}
+
+.ws-formula-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- Formula input (shared by the cell editor and the formula bar) ---------- */
+
+.ws-finput {
+  position: relative;
+}
+
+.ws-finput-area,
+.ws-finput-mirror {
+  font: inherit;
+  line-height: inherit;
+  padding: 2px 4px;
+  margin: 0;
+  border: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: hidden;
+  letter-spacing: normal;
+}
+
+.ws-finput-area {
+  display: block;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+}
+
+.ws-finput-area.is-formula {
+  color: transparent;
+  caret-color: var(--ws-caret, #000);
+}
+
+.ws-finput-mirror {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: inherit;
+}
+
+.ws-formula-input .ws-finput-area,
+.ws-formula-input .ws-finput-mirror {
+  font-family: var(--wd-font);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--wd-text);
+  --ws-caret: var(--wd-text);
+}
+
+.ws-formula-input .ws-finput-area {
+  min-height: 22px;
+  border: 1px solid transparent;
+}
+
+.ws-formula-input .ws-finput-area:focus {
+  border-color: var(--wd-border);
+}
+
+.ws-cell-editor {
+  position: absolute;
+  z-index: 3;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ws-cell-editor.is-editing {
+  opacity: 1;
+  pointer-events: auto;
+  box-shadow:
+    0 0 0 2px var(--wd-accent),
+    0 2px 6px rgba(0, 0, 0, 0.2);
+  line-height: 1.25;
+  overflow: visible;
+}
+
+.ws-cell-editor .ws-finput-area,
+.ws-cell-editor .ws-finput-mirror {
+  padding: 1px 3px;
+  line-height: 1.25;
+}
+
+.ws-autocomplete {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  margin: 2px 0 0;
+  padding: 2px 0;
+  min-width: 220px;
+  max-width: 420px;
+  list-style: none;
+  background: var(--wd-surface);
+  color: var(--wd-text);
+  border: 1px solid var(--wd-border);
+  border-radius: var(--wd-radius);
+  box-shadow: var(--wd-shadow);
+  font: 12px var(--wd-font);
+}
+
+.ws-autocomplete li {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 8px;
+  cursor: default;
+}
+
+.ws-autocomplete li.is-selected {
+  background: var(--wd-accent-soft);
+}
+
+.ws-autocomplete-name {
+  font-weight: 600;
+}
+
+.ws-autocomplete-desc {
+  color: var(--wd-text-muted);
+  white-space: normal;
+}
+
+.ws-fhint {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  margin-top: 2px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  font: 11px var(--wd-font);
+  background: #ffffe1;
+  color: #000;
+  border: 1px solid #a0a0a0;
+}
+
+.ws-fhint .is-current {
+  font-weight: 700;
+}
+
+/* ---------- Grid ---------- */
+
+.ws-grid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+  touch-action: none;
+  user-select: none;
+  cursor: cell;
+}
+
+.ws-grid-scroller {
+  position: absolute;
+  inset: 0;
+  overflow: scroll;
+}
+
+.ws-grid-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.ws-grid-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+}
+
+.ws-resize-guide {
+  position: absolute;
+  background: var(--wd-accent);
+  pointer-events: none;
+}
+
+.ws-chart {
+  position: absolute;
+  z-index: 2;
+  background: #fff;
+  border: 1px solid #d0d0d0;
+  overflow: hidden;
+  cursor: move;
+}
+
+.ws-chart.is-selected {
+  outline: 2px solid var(--wd-accent);
+}
+
+.ws-chart-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  background: var(--wd-accent);
+  cursor: nwse-resize;
+}
+
+.ws-chart-svg {
+  display: block;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+.ws-chart-title {
+  font-size: 14px;
+  fill: #404040;
+}
+
+.ws-chart-tick {
+  font-size: 10px;
+  fill: #595959;
+}
+
+.ws-chart-grid {
+  stroke: #e0e0e0;
+}
+
+.ws-chart-axis {
+  stroke: #bfbfbf;
+}
+
+.ws-menu-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* ---------- Sheet tabs ---------- */
+
+.ws-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 28px;
+  background: var(--wd-bg);
+  border-top: 1px solid var(--wd-border);
+  user-select: none;
+}
+
+.ws-tab-nav,
+.ws-tab-add {
+  border: 0;
+  background: transparent;
+  color: var(--wd-text-muted);
+  width: 24px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.ws-tab-add {
+  font-size: 18px;
+}
+
+.ws-tab-nav:hover,
+.ws-tab-add:hover {
+  background: var(--wd-hover);
+}
+
+.ws-tab-list {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.ws-tab {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-right: 1px solid var(--wd-border);
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--wd-text);
+}
+
+.ws-tab:hover {
+  background: var(--wd-hover);
+}
+
+.ws-tab.is-active {
+  background: var(--wd-surface);
+  color: var(--wd-accent);
+  font-weight: 600;
+  border-bottom: 2px solid var(--wd-accent);
+}
+
+.ws-tab-input {
+  width: 110px;
+  font: inherit;
+}
+
+/* ---------- Dialogs ---------- */
+
+.ws-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ws-input {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid var(--wd-border-strong);
+  border-radius: var(--wd-radius);
+  background: var(--wd-surface);
+  color: var(--wd-text);
+  min-width: 0;
+}
+
+.ws-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ws-dialog-buttons {
+  justify-content: flex-end;
+}
+
+.ws-listbox {
+  font: inherit;
+  min-width: 160px;
+  border: 1px solid var(--wd-border-strong);
+  background: var(--wd-surface);
+  color: var(--wd-text);
+}
+
+.ws-format-number {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 12px;
+}
+
+.ws-sample {
+  padding: 6px;
+  border: 1px solid var(--wd-border);
+}
+
+.ws-border-presets {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.ws-sort-label {
+  width: 60px;
+}
+
+.ws-results {
+  max-height: 180px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-results button {
+  border: 0;
+  background: transparent;
+  color: var(--wd-text);
+  text-align: left;
+  width: 100%;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.ws-results button:hover {
+  background: var(--wd-hover);
+}
+
+.ws-muted {
+  color: var(--wd-text-muted);
+}
+
+.ws-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ws-table th,
+.ws-table td {
+  text-align: left;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--wd-border);
+}
+
+.ws-saveas {
+  align-items: flex-start;
+}
+
+.ws-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  width: 260px;
+  background: var(--wd-surface);
+  color: var(--wd-text);
+}
+
+.ws-filter-item {
+  border: 0;
+  background: transparent;
+  color: var(--wd-text);
+  text-align: left;
+  padding: 4px 6px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.ws-filter-item:hover:not(:disabled) {
+  background: var(--wd-hover);
+}
+
+.ws-filter-item:disabled {
+  color: var(--wd-text-disabled);
+}
+
+.ws-filter-cond {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px solid var(--wd-border);
+  border-bottom: 1px solid var(--wd-border);
+}
+
+.ws-filter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--wd-border);
+  padding: 4px;
+}
+
+/* ---------- Printing ---------- */
+
+.ws-print {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .ws-print,
+  .ws-print * {
+    visibility: visible;
+  }
+  .ws-print {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .ws-print table {
+    border-collapse: collapse;
+    font-size: 11pt;
+    color: #000;
+  }
+  .ws-print td {
+    padding: 1px 3px;
+    overflow: hidden;
+  }
+}

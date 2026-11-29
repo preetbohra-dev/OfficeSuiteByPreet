@@ -12,6 +12,10 @@ test.beforeEach(async () => {
 });
 
 test.afterEach(async () => {
+  // Answer "Close Without Saving" for windows with unsaved changes.
+  await app?.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = (() => 0) as never;
+  });
   await app?.close();
   rmSync(userData, { recursive: true, force: true });
 });
@@ -38,28 +42,58 @@ test('the Home screen offers a new file in each app', async () => {
   await expect(home.getByText(/Files you open will show up here/)).toBeVisible();
 });
 
-test('a new document opens in its own window', async () => {
+test('a new workbook opens in its own window', async () => {
   app = await launch();
   const home = await app.firstWindow();
-  const [doc] = await Promise.all([
+  const [book] = await Promise.all([
     app.waitForEvent('window'),
     home.getByRole('button', { name: /Blank workbook/ }).click(),
   ]);
-  await expect(doc.getByText('Workdeck Sheets is coming soon.')).toBeVisible();
-  await expect(doc).toHaveTitle('Workbook1 - Workdeck Sheets');
-  // The shared ribbon chrome from @workdeck/ui is mounted.
-  for (const tab of ['Home', 'Insert', 'Layout', 'Review', 'View']) {
-    await expect(doc.getByRole('tab', { name: tab, exact: true })).toBeVisible();
+  await expect(book).toHaveTitle(/Workbook1/);
+  for (const tab of ['Home', 'Insert', 'Formulas', 'Data', 'View']) {
+    await expect(book.getByRole('tab', { name: tab, exact: true })).toBeVisible();
   }
-  await doc.screenshot({ path: 'test-results/document-window.png' });
+  await book.screenshot({ path: 'test-results/sheets-window.png' });
+});
+
+test('Delete clears the cells selected with the mouse', async () => {
+  app = await launch();
+  const home = await app.firstWindow();
+  const [book] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank workbook/ }).click(),
+  ]);
+  const grid = book.getByRole('grid');
+  await expect(grid).toBeVisible();
+  const box = (await grid.boundingBox())!;
+  // Click a cell well inside the grid, below the headers, type two values down a column.
+  const cell = { x: box.x + 200, y: box.y + 80 };
+  await book.mouse.click(cell.x, cell.y);
+  await book.keyboard.type('5');
+  await book.keyboard.press('Enter');
+  await book.keyboard.type('6');
+  await book.keyboard.press('Enter');
+  const bar = book.getByLabel('Formula Bar');
+
+  // Drag-select both cells with the mouse, then press Delete.
+  await book.mouse.move(cell.x, cell.y);
+  await book.mouse.down();
+  await book.mouse.move(cell.x, cell.y + 22, { steps: 4 });
+  await book.mouse.up();
+  await expect(bar).toHaveValue('5');
+  await book.keyboard.press('Delete');
+  await expect(bar).toHaveValue('');
+  await book.mouse.click(cell.x, cell.y + 22);
+  await expect(bar).toHaveValue('');
 });
 
 test('a file passed on the command line opens and joins the recent list', async () => {
-  const file = join(userData, 'Quarterly Report.xlsx');
-  writeFileSync(file, 'not really a docx');
+  const file = join(userData, 'Quarterly Report.csv');
+  writeFileSync(file, ['Region,Total', 'North,42', ''].join('\n'));
   app = await launch(file);
-  const doc = await app.firstWindow();
-  await expect(doc.getByText(/Quarterly Report\.xlsx opened \(17 bytes\)/)).toBeVisible();
+  const book = await app.firstWindow();
+  await expect(book).toHaveTitle(/Quarterly Report\.csv/);
+  await expect(book.getByLabel('Formula Bar')).toHaveValue('Region');
 
   const [home] = await Promise.all([
     app.waitForEvent('window'),
@@ -67,7 +101,7 @@ test('a file passed on the command line opens and joins the recent list', async 
       Menu.getApplicationMenu()?.getMenuItemById('home')?.click();
     }),
   ]);
-  await expect(home.getByRole('button', { name: 'Quarterly Report.xlsx' })).toBeVisible();
+  await expect(home.getByRole('button', { name: 'Quarterly Report.csv' })).toBeVisible();
 });
 
 test('a new presentation saves as a .pptx with Ctrl+S', async () => {

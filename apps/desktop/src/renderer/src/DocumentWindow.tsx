@@ -1,18 +1,20 @@
-import { SlidesApp } from '@workdeck/slides';
 import '@workdeck/ui/styles.css';
+import { SheetsApp } from '@workdeck/sheets';
+import '@workdeck/sheets/styles.css';
+import { SlidesApp } from '@workdeck/slides';
 import '@workdeck/slides/styles.css';
 import { WriterApp } from '@workdeck/writer';
 import '@workdeck/writer/styles.css';
-import { UiDemo } from '@workdeck/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { APPS, type DocumentKind, type OpenedFile } from '../../shared/documents';
 import { AppIcon } from './AppIcon';
 import { createHost } from './host';
 
+const EDITORS = { writer: WriterApp, sheets: SheetsApp, slides: SlidesApp };
+
 /**
  * One document window: reads the file through the approved-path bridge, then mounts
- * the app's editor with a host that saves through the native dialogs. Apps whose
- * editor has not landed yet show the shared ribbon chrome with a notice.
+ * the app's editor with a host that saves through the native dialogs.
  */
 export function DocumentWindow({ kind, path }: { kind: DocumentKind; path?: string }) {
   const app = APPS[kind];
@@ -47,28 +49,11 @@ export function DocumentWindow({ kind, path }: { kind: DocumentKind; path?: stri
   }
   if (loading) return <div className={`doc-window doc-window--${kind}`} aria-busy="true" />;
 
-  if (kind === 'slides' || kind === 'writer') {
-    const Editor = kind === 'slides' ? SlidesApp : WriterApp;
-    return (
-      <div className={`doc-window doc-window--${kind}`}>
-        <div className="doc-window__chrome">
-          <Editor file={file && { name: file.name, data: file.data }} host={host} />
-        </div>
-      </div>
-    );
-  }
-
+  const Editor = EDITORS[kind];
   return (
     <div className={`doc-window doc-window--${kind}`}>
-      <div className="doc-window__notice" role="status">
-        <AppIcon kind={kind} size={16} />
-        <span>
-          Workdeck {app.name} is coming soon.
-          {file && ` ${file.name} opened (${file.data.byteLength.toLocaleString()} bytes).`}
-        </span>
-      </div>
       <div className="doc-window__chrome">
-        <UiDemo platform={host.platform} />
+        <Editor file={file && { name: file.name, data: file.data }} host={host} />
       </div>
     </div>
   );

@@ -3,25 +3,56 @@ import { OoxmlError } from '../errors';
 import { CT, NS, REL } from '../namespaces';
 import { OpcPackage } from '../opc';
 import { createDocument, el, type XmlElement } from '../xml';
-import { formatCellRef } from './cell-ref';
-import { encodeExcelString, type CellValue } from './model';
+import { formatCellRef, parseCellRef } from './cell-ref';
+import {
+  encodeExcelString,
+  type CellValue,
+  type XlsxCellFormat,
+  type XlsxColor,
+  type XlsxColumn,
+  type XlsxConditionalFormat,
+  type XlsxDefinedName,
+  type XlsxRow,
+} from './model';
+import { buildStyles } from './styles';
 
-/** A value, or a formula (without or with leading `=`) with an optional cached result. */
-export type CellInput = CellValue | undefined | { formula: string; value?: CellValue };
+/**
+ * A value, or a formula (without or with leading `=`) with an optional cached result.
+ * `style` is an index into `XlsxWriteInput.formats`.
+ */
+export type CellInput =
+  | CellValue
+  | undefined
+  | { formula: string; value?: CellValue; style?: number }
+  | { value: CellValue; style?: number; formula?: undefined };
 
 export interface XlsxSheetInput {
   name: string;
-  /** Rows of cells starting at A1. `null`/`undefined` leave a cell empty. */
+  /** Rows of cells starting at A1. `null`/`undefined` (or array holes) leave a cell empty. */
   rows: CellInput[][];
+  state?: 'visible' | 'hidden' | 'veryHidden';
+  columns?: XlsxColumn[];
+  /** Row heights, hidden rows and row styles. */
+  rowInfo?: XlsxRow[];
+  merges?: string[];
+  freeze?: { rows: number; cols: number };
+  showGridLines?: boolean;
+  showHeadings?: boolean;
+  tabColor?: XlsxColor;
+  autoFilter?: string;
+  conditionalFormats?: XlsxConditionalFormat[];
+  /** Default row height in points. */
+  defaultRowHeight?: number;
 }
 
 export interface XlsxWriteInput {
   sheets: XlsxSheetInput[];
   coreProperties?: CoreProperties;
+  /** Cell formats; `formats[i]` is written as `cellXfs[i]`. `formats[0]` should be `{}`. */
+  formats?: XlsxCellFormat[];
+  definedNames?: XlsxDefinedName[];
+  activeSheet?: number;
 }
-
-const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="${NS.x}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/></styleSheet>`;
 
 const INVALID_SHEET_NAME = /[\\/?*[\]:]/;
 
@@ -75,15 +106,24 @@ function valueAttrs(value: CellValue): { t?: string; v?: string } {
 
 function cellXml(ref: string, input: CellInput, strings: SharedStrings): XmlElement | undefined {
   if (input === null || input === undefined) return undefined;
-  if (typeof input === 'object' && 'formula' in input) {
-    const formula = input.formula.replace(/^=/, '');
-    const { t, v } = valueAttrs(input.value ?? null);
-    return el(
-      'c',
-      { r: ref, t },
-      el('f', {}, formula),
-      v !== undefined && el('v', {}, t === 'str' ? encodeExcelString(v) : v),
-    );
+  if (typeof input === 'object' && !('error' in input)) {
+    const s = input.style || undefined;
+    if (input.formula !== undefined) {
+      const formula = input.formula.replace(/^=/, '');
+      const { t, v } = valueAttrs(input.value ?? null);
+      return el(
+        'c',
+        { r: ref, s, t },
+        el('f', {}, formula),
+        v !== undefined && el('v', {}, t === 'str' ? encodeExcelString(v) : v),
+      );
+    }
+    const value = input.value ?? null;
+    if (typeof value === 'string') {
+      return el('c', { r: ref, s, t: 's' }, el('v', {}, String(strings.add(value))));
+    }
+    const { t, v } = valueAttrs(value);
+    return el('c', { r: ref, s, t }, v !== undefined && el('v', {}, v));
   }
   if (typeof input === 'string') {
     return el('c', { r: ref, t: 's' }, el('v', {}, String(strings.add(input))));
@@ -92,46 +132,232 @@ function cellXml(ref: string, input: CellInput, strings: SharedStrings): XmlElem
   return el('c', { r: ref, t }, v !== undefined && el('v', {}, v));
 }
 
-function worksheetXml(sheet: XlsxSheetInput, strings: SharedStrings): XmlElement {
-  let maxCol = 0;
-  let maxRow = 0;
-  const rows: XmlElement[] = [];
-  sheet.rows.forEach((cells, r) => {
-    const cellEls: XmlElement[] = [];
-    cells.forEach((input, c) => {
-      const cell = cellXml(formatCellRef({ row: r, col: c }), input, strings);
-      if (!cell) return;
-      cellEls.push(cell);
-      maxCol = Math.max(maxCol, c);
-      maxRow = Math.max(maxRow, r);
+const argb = (c: XlsxColor) => 'FF' + c.replace('#', '').toUpperCase();
+
+function sheetViewXml(sheet: XlsxSheetInput, selected: boolean): XmlElement {
+  const freeze =
+    sheet.freeze && (sheet.freeze.rows > 0 || sheet.freeze.cols > 0) ? sheet.freeze : undefined;
+  let pane: XmlElement | undefined;
+  let activePane: string | undefined;
+  if (freeze) {
+    activePane =
+      freeze.rows && freeze.cols ? 'bottomRight' : freeze.rows ? 'bottomLeft' : 'topRight';
+    pane = el('pane', {
+      xSplit: freeze.cols || undefined,
+      ySplit: freeze.rows || undefined,
+      topLeftCell: formatCellRef({ row: freeze.rows, col: freeze.cols }),
+      activePane,
+      state: 'frozen',
     });
-    if (cellEls.length) rows.push(el('row', { r: r + 1 }, cellEls));
-  });
-  const dimension = rows.length === 0 ? 'A1' : `A1:${formatCellRef({ row: maxRow, col: maxCol })}`;
+  }
   return el(
-    'worksheet',
-    { xmlns: NS.x, 'xmlns:r': NS.r },
-    el('dimension', { ref: dimension }),
-    el('sheetData', {}, rows),
+    'sheetViews',
+    {},
+    el(
+      'sheetView',
+      {
+        tabSelected: selected ? 1 : undefined,
+        showGridLines: sheet.showGridLines === false ? 0 : undefined,
+        showRowColHeaders: sheet.showHeadings === false ? 0 : undefined,
+        workbookViewId: 0,
+      },
+      pane,
+      activePane && el('selection', { pane: activePane }),
+    ),
   );
 }
 
-/** Creates a new .xlsx package from sheets of values and formulas. */
+function firstCell(sqref: string): string {
+  const first = sqref.trim().split(/\s+/)[0] ?? 'A1';
+  return first.split(':')[0]!.replace(/\$/g, '');
+}
+
+function conditionalXml(
+  cfs: XlsxConditionalFormat[],
+  dxfs: XlsxCellFormat[],
+  priority: { n: number },
+): XmlElement[] {
+  const dxfId = (f: XlsxCellFormat | undefined) => {
+    if (!f) return undefined;
+    dxfs.push(f);
+    return dxfs.length - 1;
+  };
+  return cfs.map((cf) =>
+    el(
+      'conditionalFormatting',
+      { sqref: cf.sqref },
+      cf.rules.map((rule) => {
+        const p = priority.n++;
+        switch (rule.type) {
+          case 'cellIs':
+            return el(
+              'cfRule',
+              { type: 'cellIs', dxfId: dxfId(rule.format), priority: p, operator: rule.operator },
+              rule.formulas.map((f) => el('formula', {}, f.replace(/^=/, ''))),
+            );
+          case 'containsText': {
+            const text = rule.text.replace(/"/g, '""');
+            return el(
+              'cfRule',
+              {
+                type: 'containsText',
+                dxfId: dxfId(rule.format),
+                priority: p,
+                operator: 'containsText',
+                text: rule.text,
+              },
+              el('formula', {}, `NOT(ISERROR(SEARCH("${text}",${firstCell(cf.sqref)})))`),
+            );
+          }
+          case 'duplicateValues':
+          case 'uniqueValues':
+            return el('cfRule', { type: rule.type, dxfId: dxfId(rule.format), priority: p });
+          case 'colorScale': {
+            const three = rule.colors.length >= 3;
+            return el(
+              'cfRule',
+              { type: 'colorScale', priority: p },
+              el(
+                'colorScale',
+                {},
+                el('cfvo', { type: 'min' }),
+                three && el('cfvo', { type: 'percentile', val: 50 }),
+                el('cfvo', { type: 'max' }),
+                rule.colors.slice(0, three ? 3 : 2).map((c) => el('color', { rgb: argb(c) })),
+              ),
+            );
+          }
+        }
+      }),
+    ),
+  );
+}
+
+function worksheetXml(
+  sheet: XlsxSheetInput,
+  strings: SharedStrings,
+  selected: boolean,
+  dxfs: XlsxCellFormat[],
+  priority: { n: number },
+): XmlElement {
+  let maxCol = 0;
+  let maxRow = 0;
+  const info = new Map<number, XlsxRow>();
+  for (const r of sheet.rowInfo ?? []) info.set(r.index, r);
+  const rowIndices = new Set<number>(info.keys());
+  sheet.rows.forEach((_cells, r) => rowIndices.add(r));
+  const rows: XmlElement[] = [];
+  let any = false;
+  for (const r of [...rowIndices].sort((a, b) => a - b)) {
+    const cellEls: XmlElement[] = [];
+    (sheet.rows[r] ?? []).forEach((input, c) => {
+      const cell = cellXml(formatCellRef({ row: r, col: c }), input, strings);
+      if (!cell) return;
+      cellEls.push(cell);
+      any = true;
+      maxCol = Math.max(maxCol, c);
+      maxRow = Math.max(maxRow, r);
+    });
+    const ri = info.get(r);
+    if (!cellEls.length && !ri) continue;
+    rows.push(
+      el(
+        'row',
+        {
+          r: r + 1,
+          s: ri?.style || undefined,
+          customFormat: ri?.style ? 1 : undefined,
+          ht: ri?.height,
+          customHeight: ri?.height !== undefined ? 1 : undefined,
+          hidden: ri?.hidden ? 1 : undefined,
+        },
+        cellEls,
+      ),
+    );
+  }
+  const dimension = !any ? 'A1' : `A1:${formatCellRef({ row: maxRow, col: maxCol })}`;
+  const cols = (sheet.columns ?? []).map((c) =>
+    el('col', {
+      min: c.min + 1,
+      max: c.max + 1,
+      width: c.width ?? 8.43,
+      style: c.style || undefined,
+      hidden: c.hidden ? 1 : undefined,
+      customWidth: c.width !== undefined ? 1 : undefined,
+    }),
+  );
+  const merges = sheet.merges ?? [];
+  return el(
+    'worksheet',
+    { xmlns: NS.x, 'xmlns:r': NS.r },
+    sheet.tabColor && el('sheetPr', {}, el('tabColor', { rgb: argb(sheet.tabColor) })),
+    el('dimension', { ref: dimension }),
+    sheetViewXml(sheet, selected),
+    el('sheetFormatPr', {
+      defaultRowHeight: sheet.defaultRowHeight ?? 15,
+      customHeight: sheet.defaultRowHeight !== undefined ? 1 : undefined,
+    }),
+    cols.length > 0 && el('cols', {}, cols),
+    el('sheetData', {}, rows),
+    sheet.autoFilter && el('autoFilter', { ref: sheet.autoFilter }),
+    merges.length > 0 &&
+      el(
+        'mergeCells',
+        { count: merges.length },
+        merges.map((ref) => el('mergeCell', { ref })),
+      ),
+    conditionalXml(sheet.conditionalFormats ?? [], dxfs, priority),
+    el('pageMargins', {
+      left: 0.7,
+      right: 0.7,
+      top: 0.75,
+      bottom: 0.75,
+      header: 0.3,
+      footer: 0.3,
+    }),
+  );
+}
+
+function quoteSheet(name: string): string {
+  return /^[A-Za-z_][\w.]*$/.test(name) && !parseCellRef(name)
+    ? name
+    : `'${name.replace(/'/g, "''")}'`;
+}
+
+/** Creates a new .xlsx package from sheets of values, formulas and formatting. */
 export function createXlsxPackage(input: XlsxWriteInput): OpcPackage {
   validateSheetNames(input.sheets);
   const pkg = OpcPackage.create();
   const book = '/xl/workbook.xml';
   const strings = new SharedStrings();
   const sheetEls: XmlElement[] = [];
+  const dxfs: XlsxCellFormat[] = [];
+  const priority = { n: 1 };
+  const active = Math.min(Math.max(0, input.activeSheet ?? 0), input.sheets.length - 1);
 
   input.sheets.forEach((sheet, i) => {
     const part = `/xl/worksheets/sheet${i + 1}.xml`;
-    pkg.writeXml(part, createDocument(worksheetXml(sheet, strings)), CT.xlsxWorksheet);
+    pkg.writeXml(
+      part,
+      createDocument(worksheetXml(sheet, strings, i === active, dxfs, priority)),
+      CT.xlsxWorksheet,
+    );
     const rel = pkg.addRelationship(book, REL.worksheet, part);
-    sheetEls.push(el('sheet', { name: sheet.name, sheetId: i + 1, 'r:id': rel.id }));
+    sheetEls.push(
+      el('sheet', {
+        name: sheet.name,
+        sheetId: i + 1,
+        state: sheet.state && sheet.state !== 'visible' ? sheet.state : undefined,
+        'r:id': rel.id,
+      }),
+    );
   });
 
-  pkg.writePart('/xl/styles.xml', STYLES, CT.xlsxStyles);
+  pkg.writeXml(
+    '/xl/styles.xml',
+    createDocument(buildStyles(input.formats ?? [{}], dxfs)),
+    CT.xlsxStyles,
+  );
   pkg.addRelationship(book, REL.styles, '/xl/styles.xml');
   if (strings.items.length) {
     const sst = el(
@@ -147,11 +373,37 @@ export function createXlsxPackage(input: XlsxWriteInput): OpcPackage {
     pkg.addRelationship(book, REL.sharedStrings, '/xl/sharedStrings.xml');
   }
 
+  const names: XmlElement[] = (input.definedNames ?? []).map((n) =>
+    el(
+      'definedName',
+      { name: n.name, localSheetId: n.localSheet, hidden: n.hidden ? 1 : undefined },
+      n.formula.replace(/^=/, ''),
+    ),
+  );
+  // AutoFilter ranges need the hidden _FilterDatabase name for Excel to show the buttons.
+  input.sheets.forEach((sheet, i) => {
+    if (!sheet.autoFilter) return;
+    if (input.definedNames?.some((n) => n.name === '_xlnm._FilterDatabase' && n.localSheet === i))
+      return;
+    const abs = sheet.autoFilter
+      .split(':')
+      .map((p) => p.replace(/^([A-Z]+)(\d+)$/i, '$$$1$$$2'))
+      .join(':');
+    names.push(
+      el(
+        'definedName',
+        { name: '_xlnm._FilterDatabase', localSheetId: i, hidden: 1 },
+        `${quoteSheet(sheet.name)}!${abs}`,
+      ),
+    );
+  });
+
   const workbook = el(
     'workbook',
     { xmlns: NS.x, 'xmlns:r': NS.r },
-    el('bookViews', {}, el('workbookView', { activeTab: 0 })),
+    el('bookViews', {}, el('workbookView', { activeTab: active })),
     el('sheets', {}, sheetEls),
+    names.length > 0 && el('definedNames', {}, names),
     el('calcPr', { calcId: 191029, fullCalcOnLoad: 1 }),
   );
   pkg.writeXml(book, createDocument(workbook), CT.xlsxMain);
@@ -160,7 +412,7 @@ export function createXlsxPackage(input: XlsxWriteInput): OpcPackage {
   return pkg;
 }
 
-/** Creates a new .xlsx file from sheets of values and formulas. */
+/** Creates a new .xlsx file from sheets of values, formulas and formatting. */
 export function writeXlsx(input: XlsxWriteInput): Uint8Array {
   return createXlsxPackage(input).save();
 }
