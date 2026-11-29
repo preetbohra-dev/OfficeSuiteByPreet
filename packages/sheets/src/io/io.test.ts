@@ -3,7 +3,14 @@ import { OpcPackage, readXlsx } from '@workdeck/formats-ooxml';
 import { parseRange } from '../model/address';
 import { SpreadsheetDocument } from '../model/document';
 import { decodeText, detectDelimiter, readDelimited, writeDelimited } from './csv';
-import { pxToWidth, readWorkbook, widthToPx, writeWorkbook } from './xlsx';
+import {
+  pxToWidth,
+  readOdsWorkbook,
+  readWorkbook,
+  widthToPx,
+  writeOdsWorkbook,
+  writeWorkbook,
+} from './xlsx';
 
 const r = (text: string) => parseRange(text)!.range;
 
@@ -211,5 +218,36 @@ describe('xlsx dynamic arrays and number formats', () => {
     expect(styles).toContain('numFmtId="44"');
     expect(styles).not.toContain('<numFmts');
     expect(acct.getDisplay(acct.sheets[0]!, 0, 0).text.trim()).toBe('$(1,234.50)');
+  });
+});
+
+describe('ods', () => {
+  it('keeps values, formulas, spills, styles, sizes, merges and names through .ods', () => {
+    const doc = new SpreadsheetDocument(['Data', 'Calc']);
+    const [data, calc] = doc.sheets as [(typeof doc.sheets)[0], (typeof doc.sheets)[0]];
+    doc.enterText(data, 0, 0, 'Price');
+    doc.enterText(data, 1, 0, '1.5');
+    doc.enterText(data, 2, 0, '2.5');
+    doc.enterText(calc, 0, 0, '=SUM(Data!A2:A3)*2');
+    doc.enterText(calc, 0, 1, '=SEQUENCE(3)');
+    doc.enterText(calc, 1, 0, '=Total+1');
+    doc.defineName('Total', 'Data!$A$2');
+    doc.applyStyle(data, [r('A1')], { bold: true, fill: '#FFFF00' });
+    doc.applyStyle(data, [r('A2:A3')], { numFmt: '"$"#,##0.00' });
+    doc.setAxisSize(data, 'col', 0, 120);
+    doc.merge(data, r('C1:D1'));
+
+    const back = readOdsWorkbook(writeOdsWorkbook(doc));
+    const [d2, c2] = back.sheets as [(typeof back.sheets)[0], (typeof back.sheets)[0]];
+    expect(back.sheets.map((s) => s.name)).toEqual(['Data', 'Calc']);
+    expect(back.getInput(c2, 0, 0)).toBe('=SUM(Data!A2:A3)*2');
+    expect(back.getValue(c2, 0, 0)).toBe(8);
+    expect(back.getInput(c2, 1, 1)).toBeNull();
+    expect(back.getValue(c2, 2, 1)).toBe(3);
+    expect(back.getValue(c2, 1, 0)).toBe(2.5);
+    expect(back.getStyle(d2, 0, 0)).toMatchObject({ bold: true, fill: '#FFFF00' });
+    expect(back.getDisplay(d2, 1, 0).text).toBe('$1.50');
+    expect(Math.abs(d2.cols.size(0) - 120)).toBeLessThan(2);
+    expect(d2.merges).toEqual([r('C1:D1')]);
   });
 });
