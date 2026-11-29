@@ -346,3 +346,18 @@ describe('docx paragraph, list, picture and page features', () => {
     expect(highlightName('123456')).toBeUndefined();
   });
 });
+
+describe('malformed nesting', () => {
+  const nested = (depth: number): string =>
+    depth === 0
+      ? '<w:p><w:r><w:t>core</w:t></w:r></w:p>'
+      : `<w:tbl><w:tr><w:tc>${nested(depth - 1)}</w:tc></w:tr></w:tbl>`;
+
+  it('reads tables nested as deep as Word allows', () => {
+    expect(readDocx(docxOf(nested(10))).blocks[0]?.type).toBe('table');
+  });
+
+  it('refuses absurdly deep tables with a clear error instead of overflowing the stack', () => {
+    expect(() => readDocx(docxOf(nested(70)))).toThrow(/nested more than 63 deep/);
+  });
+});

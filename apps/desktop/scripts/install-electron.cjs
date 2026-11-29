@@ -51,7 +51,8 @@ async function extract(zip) {
 
 async function main() {
   if (!executable) throw new Error(`Unsupported platform ${platform}`);
-  if (isInstalled()) return;
+  // Electron's own switch: jobs that never start the app (e.g. the fidelity corpus) skip it.
+  if (process.env.ELECTRON_SKIP_BINARY_DOWNLOAD || isInstalled()) return;
   const zip = await downloadArtifact({
     version,
     artifactName: 'electron',

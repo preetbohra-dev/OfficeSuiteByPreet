@@ -40,3 +40,26 @@ jobs:
         with:
           name: e2e-${{ matrix.os }}
           path: apps/desktop/test-results
+
+  fidelity:
+    # Real Office files from Apache POI's test data: every one that opened and saved cleanly
+    # before must still do so (fidelity-corpus/baseline.json).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        env:
+          # The corpus checks need no Electron binary.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - uses: actions/cache@v4
+        with:
+          path: fidelity-corpus/.cache
+          key: fidelity-corpus-${{ hashFiles('scripts/fetch-corpus.mjs') }}
+      - name: Fidelity corpus
+        run: npm run corpus
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

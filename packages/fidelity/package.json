@@ -1,0 +1,13 @@
+{
+  "name": "@workdeck/fidelity",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "@workdeck/formats-ooxml": "*",
+    "@workdeck/sheets": "*",
+    "@workdeck/slides": "*",
+    "@workdeck/writer": "*"
+  }
+}
