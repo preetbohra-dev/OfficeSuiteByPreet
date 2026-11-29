@@ -144,7 +144,7 @@ test('every Writer command runs without errors', async () => {
 
 test('every Sheets command runs without errors', async () => {
   const page = await openNew(/Blank workbook/);
-  const grid = page.getByRole('grid');
+  const grid = page.getByRole('application', { name: /grid/ });
   const box = (await grid.boundingBox())!;
   await page.mouse.click(box.x + 200, box.y + 80);
   for (const v of ['3', '1', '2', '=SUM(B2:B4)']) {
@@ -156,7 +156,7 @@ test('every Sheets command runs without errors', async () => {
   await page.mouse.move(box.x + 200, box.y + 140, { steps: 4 });
   await page.mouse.up();
   expect(await sweep(page)).toEqual([]);
-  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(page.getByRole('application', { name: /grid/ })).toBeVisible();
 });
 
 test('every Slides command runs without errors', async () => {

@@ -391,6 +391,8 @@ export function Canvas({
         className="wd-sl-stage"
         ref={stageRef}
         tabIndex={0}
+        role="application"
+        aria-roledescription="slide editor"
         aria-label="Slide editing area"
         style={{ width: W * scale, height: H * scale }}
         onPointerDown={onPointerDown}
@@ -408,6 +410,7 @@ export function Canvas({
           slide={shown}
           deck={deck}
           media={ctl.store.media}
+          label={`Slide ${deck.slides.findIndex((x) => x.id === shown.id) + 1}`}
           prompts
           editingId={editing?.cell ? undefined : editing?.shapeId}
           style={{ width: '100%', height: '100%', display: 'block' }}

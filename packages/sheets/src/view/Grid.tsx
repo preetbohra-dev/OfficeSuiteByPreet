@@ -754,10 +754,10 @@ export function Grid({ ctrl, onContextMenu, onFilterButton, onError, focusRef }:
           ctrl.selectRows(hit.row, hit.row);
         onContextMenu(e.clientX, e.clientY, hit);
       }}
-      role="grid"
+      // A canvas grid has no row elements for role="grid"; as an application it gets the keys.
+      role="application"
+      aria-roledescription="spreadsheet grid"
       aria-label={`${sheet.name} grid`}
-      aria-rowcount={MAX_ROWS}
-      aria-colcount={MAX_COLS}
     >
       <div className="ws-grid-scroller" ref={scroller} onScroll={onScroll} aria-hidden="true">
         <div style={{ width: spacerW, height: spacerH }} />

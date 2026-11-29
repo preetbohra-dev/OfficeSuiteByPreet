@@ -25,6 +25,7 @@ import {
   readRecovered,
   snapshot,
 } from './recovery';
+import { loadTheme, setTheme } from './theme';
 import { checkForUpdate } from './updates';
 import { openWindow, setDirty } from './windows';
 
@@ -138,6 +139,8 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     registerIpc();
     buildMenu({
+      theme: loadTheme(),
+      setTheme: (theme) => void setTheme(theme),
       newDocument: (kind) => openWindow({ view: kind }),
       open: () => void showOpenDialog(BrowserWindow.getFocusedWindow()),
       home: () => openWindow({ view: 'home' }),

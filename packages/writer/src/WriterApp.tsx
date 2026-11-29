@@ -142,7 +142,13 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
     });
     const editor: EditorView = new EditorView(mount, {
       state,
-      attributes: { class: 'wd-writer-text', spellcheck: 'true', 'aria-label': 'Document' },
+      attributes: {
+        class: 'wd-writer-text',
+        spellcheck: 'true',
+        'aria-label': 'Document',
+        role: 'textbox',
+        'aria-multiline': 'true',
+      },
       dispatchTransaction(tr: Transaction) {
         if (editor.isDestroyed) return;
         // While Track Changes is on, edits become insertion/deletion marks.
@@ -169,6 +175,8 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
         class: 'wd-writer-text',
         spellcheck: String(spellcheck),
         'aria-label': 'Document',
+        role: 'textbox',
+        'aria-multiline': 'true',
       },
     });
   }, [view, spellcheck]);
@@ -401,7 +409,8 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
               revision={revision}
             />
           )}
-          <main className="wd-writer-canvas" aria-label="Pages">
+          {/* Focusable so keyboard users can scroll the pages (axe: scrollable-region-focusable). */}
+          <main className="wd-writer-canvas" aria-label="Pages" tabIndex={0}>
             <div
               className="wd-writer-zoom"
               style={{ width: pageWidthPx * scale, height: stackHeight * scale }}
