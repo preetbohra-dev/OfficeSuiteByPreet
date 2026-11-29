@@ -54,7 +54,7 @@ describe('performance', () => {
     });
     const insert = time(() => doc.insertRows(doc.sheets[0]!, 0, 1));
     expect(doc.getInput(doc.sheets[0]!, 1, 1)).toBe('=A2*2');
-    let bytes = new Uint8Array();
+    let bytes: Uint8Array = new Uint8Array();
     const save = time(() => {
       bytes = writeWorkbook(doc);
     });
