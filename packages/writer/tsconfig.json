@@ -7,6 +7,7 @@
   "include": ["src"],
   "references": [
     { "path": "../core" },
+    { "path": "../formats-odf" },
     { "path": "../formats-ooxml" },
     { "path": "../ui" },
     { "path": "../writer-layout" }

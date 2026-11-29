@@ -359,6 +359,58 @@ test('with one display the slide show stays in its window', async () => {
   await deck.keyboard.press('Escape');
 });
 
+test('a document saved as .odt opens again with its text', async () => {
+  const target = join(userData, 'Minutes.odt');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const doc = await typeNewDocument('Agreed to ship on Friday.');
+  await doc.getByRole('button', { name: 'File', exact: true }).click();
+  await doc.getByRole('button', { name: 'Save As', exact: true }).click();
+  await doc.getByRole('button', { name: 'OpenDocument Text (*.odt)' }).click();
+  await expect.poll(() => existsSync(target)).toBe(true);
+  // An OpenDocument zip starts with its uncompressed mimetype entry.
+  expect(readFileSync(target).subarray(30, 77).toString()).toBe(
+    'mimetypeapplication/vnd.oasis.opendocument.text',
+  );
+  await expect(doc).toHaveTitle(/Minutes\.odt/);
+  // Saved, so closing must not ask about unsaved changes.
+  const asked = await app.evaluate(async ({ dialog, BrowserWindow }) => {
+    let count = 0;
+    dialog.showMessageBoxSync = (() => {
+      count++;
+      return 0;
+    }) as never;
+    BrowserWindow.getAllWindows()
+      .find((w) => w.getTitle().includes('Minutes'))
+      ?.close();
+    await new Promise((done) => setTimeout(done, 500));
+    return count;
+  });
+  expect(asked).toBe(0);
+  await app.close();
+
+  app = await launch(target);
+  const reopened = await app.firstWindow();
+  await expect(reopened).toHaveTitle(/Minutes\.odt/);
+  await expect(reopened.locator('[contenteditable="true"]').first()).toContainText(
+    'Agreed to ship on Friday.',
+  );
+});
+
+test('Save As adds the right extension when another one is typed', async () => {
+  const typed = join(userData, 'Notes.odt');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, typed);
+  const doc = await typeNewDocument('Plain docx');
+  await doc.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => existsSync(`${typed}.docx`)).toBe(true);
+  expect(existsSync(typed)).toBe(false);
+});
+
 test('a new document takes typing and saves as a .docx', async () => {
   const target = join(userData, 'Letter.docx');
   app = await launch();

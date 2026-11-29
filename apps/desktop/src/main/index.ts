@@ -107,8 +107,15 @@ function registerIpc(): void {
       ? await dialog.showSaveDialog(parent, options)
       : await dialog.showSaveDialog(options);
     if (result.canceled || !result.filePath) return undefined;
-    approve(result.filePath);
-    return result.filePath;
+    // The editor already serialised the requested format: a typed name with another extension
+    // (Notes.odt while saving .docx) gets the right one added instead of mislabelled bytes.
+    const wanted = extensionOf(defaultName);
+    const path =
+      wanted && extensionOf(result.filePath) !== wanted
+        ? `${result.filePath}.${wanted}`
+        : result.filePath;
+    approve(path);
+    return path;
   });
   ipcMain.handle(IPC.listRecent, () => listRecent());
   ipcMain.handle(IPC.setPinned, (_e, path: string, pinned: boolean) => setPinned(path, pinned));

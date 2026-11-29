@@ -2,14 +2,16 @@ import type { CoreProperties } from '@workdeck/formats-ooxml';
 import type { Node } from 'prosemirror-model';
 import { schema } from '../schema';
 import { withChangesAccepted } from '../track';
-import { docToDocx, docxToDoc, type DocxOriginal } from './docx';
+import { readOdt, writeOdt } from '@workdeck/formats-odf';
+import { docToDocx, docToDocxInput, docxModelToDoc, docxToDoc, type DocxOriginal } from './docx';
 import { docToMarkdown, markdownToDoc } from './markdown';
 import { docToText, textToDoc } from './text';
 
-export type SaveFormat = 'docx' | 'txt' | 'md';
+export type SaveFormat = 'docx' | 'odt' | 'txt' | 'md';
 
 export const SAVE_FORMATS: { format: SaveFormat; label: string }[] = [
   { format: 'docx', label: 'Word Document (*.docx)' },
+  { format: 'odt', label: 'OpenDocument Text (*.odt)' },
   { format: 'txt', label: 'Plain Text (*.txt)' },
   { format: 'md', label: 'Markdown (*.md)' },
 ];
@@ -24,6 +26,7 @@ export function saveFormatFor(name: string | undefined): SaveFormat {
   const ext = name ? extensionOf(name) : '';
   if (ext === 'txt' || ext === 'text') return 'txt';
   if (ext === 'md' || ext === 'markdown') return 'md';
+  if (ext === 'odt') return 'odt';
   return 'docx';
 }
 
@@ -51,6 +54,7 @@ export function loadDocument(name: string, data: Uint8Array | undefined): Loaded
   if (ext === 'md' || ext === 'markdown') {
     return { doc: markdownToDoc(decoder.decode(data)), coreProperties: {} };
   }
+  if (ext === 'odt') return docxModelToDoc(readOdt(data));
   return docxToDoc(data);
 }
 
@@ -63,5 +67,6 @@ export function serializeDocument(
   // Only .docx can hold tracked changes; other formats get the text as it would read accepted.
   if (format === 'txt') return encoder.encode(docToText(withChangesAccepted(doc)));
   if (format === 'md') return encoder.encode(docToMarkdown(withChangesAccepted(doc)));
+  if (format === 'odt') return writeOdt(docToDocxInput(doc, coreProperties));
   return docToDocx(doc, coreProperties, original);
 }
