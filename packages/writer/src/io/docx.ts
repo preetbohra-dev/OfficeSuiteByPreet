@@ -6,6 +6,7 @@ import {
   writeDocx,
   type CoreProperties,
   type DocxBlock,
+  type DocxDocument,
   type DocxFootnote,
   type DocxPatchBlock,
   type DocxParagraph,
@@ -14,6 +15,7 @@ import {
   type DocxSection,
   type DocxTable,
   type DocxTableCell,
+  type DocxWriteInput,
   type DocxTableRow,
   type ParagraphProperties,
   type RunContent,
@@ -340,7 +342,14 @@ function pageAttrs(section: DocxSection | undefined): Partial<PageAttrs> {
 
 /** Parses .docx bytes into a Writer document. */
 export function docxToDoc(bytes: Uint8Array): LoadedDocument {
-  const docx = readDocx(bytes);
+  return docxModelToDoc(readDocx(bytes), bytes);
+}
+
+/**
+ * Builds a Writer document from the docx model (also what the .odt reader produces). With the
+ * .docx `bytes` it came from, saving patches that file instead of writing a new one.
+ */
+export function docxModelToDoc(docx: DocxDocument, bytes?: Uint8Array): LoadedDocument {
   const content = convertBlocks(
     docx.blocks,
     new Map((docx.footnotes ?? []).map((f) => [f.id, f.text])),
@@ -367,6 +376,7 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
     content: content.length ? content : [{ type: 'paragraph' }],
   };
   const doc = schema.nodeFromJSON(json);
+  if (!bytes) return { doc, coreProperties: docx.coreProperties };
   const fingerprints = fingerprintsBySource(doc);
   return {
     doc,
@@ -771,11 +781,38 @@ function blocksOf(parent: Node, state: ExportState, self = false): DocxPatchBloc
  * Serialises a Writer document as .docx bytes. Given the file it was opened from, saves on top
  * of it: unchanged paragraphs and tables and every part Writer does not model are kept.
  */
+/** The document as a fresh docx model, for writers that start from nothing (.docx, .odt). */
+export function docToDocxInput(doc: Node, coreProperties: CoreProperties = {}): DocxWriteInput {
+  const page = doc.attrs as PageAttrs;
+  const state = exportState(doc, undefined);
+  return {
+    coreProperties,
+    comments: state.comments,
+    footnotes: state.footnotes,
+    trackRevisions: doc.attrs.trackChanges === true,
+    section: {
+      pageWidth: page.pageWidth,
+      pageHeight: page.pageHeight,
+      orientation: page.pageWidth > page.pageHeight ? 'landscape' : 'portrait',
+      margins: {
+        top: page.marginTop,
+        right: page.marginRight,
+        bottom: page.marginBottom,
+        left: page.marginLeft,
+      },
+    },
+    blocks: plainBlocks(blocksOf(doc, state)),
+    header: (doc.attrs.header as HeaderFooter | null) ?? undefined,
+    footer: (doc.attrs.footer as HeaderFooter | null) ?? undefined,
+  };
+}
+
 export function docToDocx(
   doc: Node,
   coreProperties: CoreProperties = {},
   original?: DocxOriginal,
 ): Uint8Array {
+  if (!original) return writeDocx(docToDocxInput(doc, coreProperties));
   const page = doc.attrs as PageAttrs;
   const state = exportState(doc, original);
   const blocks = blocksOf(doc, state);

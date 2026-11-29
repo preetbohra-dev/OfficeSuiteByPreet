@@ -242,6 +242,7 @@ describe('format dispatch', () => {
     expect(saveFormatFor('a.TXT')).toBe('txt');
     expect(saveFormatFor('notes.md')).toBe('md');
     expect(saveFormatFor('report.docx')).toBe('docx');
+    expect(saveFormatFor('Brief.ODT')).toBe('odt');
     expect(saveFormatFor('old.doc')).toBe('docx');
     expect(saveFormatFor(undefined)).toBe('docx');
   });
@@ -252,6 +253,7 @@ describe('format dispatch', () => {
       ['a.docx', 'docx'],
       ['a.txt', 'txt'],
       ['a.md', 'md'],
+      ['a.odt', 'odt'],
     ] as const) {
       const bytes = serializeDocument(d, format, {});
       expect(plain(loadDocument(name, bytes).doc.toJSON())).toEqual(plain(d.toJSON()));
@@ -259,6 +261,19 @@ describe('format dispatch', () => {
     expect(plain(loadDocument('new.docx', new Uint8Array()).doc.toJSON())).toEqual(
       plain(doc(p()).toJSON()),
     );
+  });
+
+  it('keeps headings, formatting, lists and tables through .odt', () => {
+    const d = doc(
+      pa({ style: 'Heading1' }, 'Title'),
+      p(m('bold', 'strong'), ' and ', m('italic', 'slanted')),
+      ul(li(p('first')), li(p('second'))),
+      table(tr(td(null, p('a')), td(null, p('b')))),
+    );
+    const back = loadDocument('x.odt', serializeDocument(d, 'odt', { title: 'T' }));
+    expect(back.coreProperties.title).toBe('T');
+    expect(back.original).toBeUndefined();
+    expect(plain(back.doc.toJSON())).toEqual(plain(d.toJSON()));
   });
 
   it('converts data URLs', () => {

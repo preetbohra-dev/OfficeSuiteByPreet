@@ -8,6 +8,9 @@
       "path": "packages/formats-ooxml"
     },
     {
+      "path": "packages/formats-odf"
+    },
+    {
       "path": "packages/fidelity"
     },
     {
