@@ -67,6 +67,7 @@ export function Ribbon({
   const rootRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const groupsRef = useRef<HTMLDivElement>(null);
 
   const visibleTabs = useMemo(
     () => definition.tabs.filter((t) => !t.contextual || t.visible),
@@ -113,6 +114,10 @@ export function Ribbon({
   }, [widthProp]);
   const available = widthProp ?? (measured > 0 ? measured : Infinity);
 
+  // Extra width to give up when the estimate was too optimistic; reset when the space or tab changes.
+  const [deficit, setDeficit] = useState(0);
+  useLayoutEffect(() => setDeficit(0), [available, currentTab?.id]);
+
   const labelOf = useCallback<LabelOf>(
     (control: RibbonControl) => {
       if ('label' in control && control.label) return control.label;
@@ -131,8 +136,17 @@ export function Ribbon({
       widths: estimateGroupWidths(group, labelOf),
       priority: group.priority ?? 0,
     }));
-    return computeGroupSizes(measures, available - PANEL_RESERVE);
-  }, [currentTab, labelOf, available]);
+    return computeGroupSizes(measures, available - PANEL_RESERVE - deficit);
+  }, [currentTab, labelOf, available, deficit]);
+
+  // Widths are estimated from label lengths, so real labels can still overflow. Measure
+  // the rendered row and shrink further by the overflow until everything fits.
+  useLayoutEffect(() => {
+    const el = groupsRef.current;
+    if (!el) return;
+    const overflow = el.scrollWidth - el.clientWidth;
+    if (overflow > 1 && deficit < available) setDeficit((d) => d + overflow + 8);
+  }, [sizes, deficit, available]);
 
   // ---- KeyTips -------------------------------------------------------------------------
   const keyTipsEnabled = keyTips ?? platform === 'windows';
@@ -499,7 +513,12 @@ export function Ribbon({
               setFloating(false);
           }}
         >
-          <div role="toolbar" aria-label={currentTab.label} className="wd-rb-groups">
+          <div
+            ref={groupsRef}
+            role="toolbar"
+            aria-label={currentTab.label}
+            className="wd-rb-groups"
+          >
             {currentTab.groups.map((group, i) => (
               <RibbonGroupView key={group.id} group={group} size={sizes[i] ?? 'large'} />
             ))}

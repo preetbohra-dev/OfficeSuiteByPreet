@@ -137,7 +137,10 @@ test('a new document takes typing and saves as a .docx', async () => {
     home.getByRole('button', { name: /Blank document/ }).click(),
   ]);
   const page = doc.locator('[contenteditable="true"]').first();
-  await page.click();
+  await expect(page).toBeVisible();
+  // A real mouse click: locator.click() would scroll the page to the top edge first.
+  const box = (await page.boundingBox())!;
+  await doc.mouse.click(box.x + 120, box.y + 120);
   await doc.keyboard.type('Dear reader, Workdeck Writer works.');
   await expect(page).toContainText('Dear reader');
   await doc.screenshot({ path: 'test-results/writer-window.png' });
