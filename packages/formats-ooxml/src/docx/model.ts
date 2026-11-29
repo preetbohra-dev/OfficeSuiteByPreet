@@ -76,10 +76,14 @@ export interface DocxNumbering {
   level: number;
   format?: string;
   start?: number;
+  /** The list is already defined in the package being patched; no definition is written. */
+  existing?: boolean;
 }
 
 export interface DocxParagraph {
   type: 'paragraph';
+  /** Index in `w:body`'s children of the `w:p` this was read from (direct body children only). */
+  source?: number;
   styleId?: string;
   /** 1-based heading level, from the paragraph style or outline level. */
   headingLevel?: number;
@@ -102,6 +106,8 @@ export interface DocxTableRow {
 
 export interface DocxTable {
   type: 'table';
+  /** Index in `w:body`'s children of the `w:tbl` this was read from. */
+  source?: number;
   rows: DocxTableRow[];
   /**
    * Grid column widths in points. Omitted when the grid is the writer's default (equal columns
@@ -111,6 +117,15 @@ export interface DocxTable {
 }
 
 export type DocxBlock = DocxParagraph | DocxTable;
+
+/** An unchanged body child, written back exactly as it was read (see `patchDocx`). */
+export interface DocxRawBlock {
+  type: 'raw';
+  /** The `source` of the block being kept. */
+  source: number;
+}
+
+export type DocxPatchBlock = DocxBlock | DocxRawBlock;
 
 /** Page setup of the (last) section, in points. */
 export interface DocxSection {

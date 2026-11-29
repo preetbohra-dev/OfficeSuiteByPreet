@@ -156,6 +156,8 @@ const paragraph: NodeSpec = {
     spaceBefore: { default: null },
     spaceAfter: { default: null },
     lineSpacing: { default: null },
+    /** Index of the docx body paragraph this was read from; lets unchanged ones save verbatim. */
+    src: { default: null },
   },
   parseDOM: [
     {
@@ -205,6 +207,8 @@ function dataAttrs(el: HTMLElement): Partial<ParagraphAttrs> {
 }
 
 const table = tableNodes({ tableGroup: 'block', cellContent: 'block+', cellAttributes: {} });
+// Like a paragraph's `src`: where in the docx body the table came from.
+table.table = { ...table.table, attrs: { ...table.table!.attrs, src: { default: null } } };
 
 const nodes: Record<string, NodeSpec> = {
   doc: {
@@ -215,13 +219,15 @@ const nodes: Record<string, NodeSpec> = {
   bullet_list: {
     group: 'block',
     content: 'list_item+',
+    // The docx list (numId) this came from, so edited items keep their original numbering.
+    attrs: { numId: { default: null } },
     parseDOM: [{ tag: 'ul' }],
     toDOM: () => ['ul', { class: 'wd-list' }, 0],
   },
   ordered_list: {
     group: 'block',
     content: 'list_item+',
-    attrs: { order: { default: 1 } },
+    attrs: { order: { default: 1 }, numId: { default: null } },
     parseDOM: [
       {
         tag: 'ol',

@@ -435,18 +435,20 @@ function readTable(tbl: XmlElement, ctx: ReadContext): DocxTable {
   return table;
 }
 
-function readBlocks(parent: XmlElement, ctx: ReadContext): DocxBlock[] {
+function readBlocks(parent: XmlElement, ctx: ReadContext, isBody = false): DocxBlock[] {
   const blocks: DocxBlock[] = [];
-  for (const c of parent.children) {
-    if (!inNamespace(c, W)) continue;
+  parent.children.forEach((c, index) => {
+    if (!inNamespace(c, W)) return;
     const local = localName(c.name);
-    if (local === 'p') blocks.push(readParagraph(c, ctx));
-    else if (local === 'tbl') blocks.push(readTable(c, ctx));
-    else if (local === 'sdt') {
+    if (local === 'p' || local === 'tbl') {
+      const block = local === 'p' ? readParagraph(c, ctx) : readTable(c, ctx);
+      if (isBody) block.source = index;
+      blocks.push(block);
+    } else if (local === 'sdt') {
       const content = findChild(c, W, 'sdtContent');
       if (content) blocks.push(...readBlocks(content, ctx));
     } else if (local === 'customXml') blocks.push(...readBlocks(c, ctx));
-  }
+  });
   return blocks;
 }
 
@@ -486,7 +488,7 @@ export function readDocx(input: Uint8Array | OpcPackage): DocxDocument {
   };
   const body = findChild(pkg.readXml(info.mainPart).root, W, 'body');
   const doc: DocxDocument = {
-    blocks: body ? readBlocks(body, ctx) : [],
+    blocks: body ? readBlocks(body, ctx, true) : [],
     coreProperties: readCoreProperties(pkg),
   };
   const sectPr = body && findChild(body, W, 'sectPr');

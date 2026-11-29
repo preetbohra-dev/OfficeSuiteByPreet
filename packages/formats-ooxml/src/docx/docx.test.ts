@@ -14,6 +14,11 @@ import {
 import { readDocx } from './reader';
 import { highlightName, writeDocx } from './writer';
 
+/** Blocks as written: the reader adds where each came from in the body. */
+function withoutSource<T extends { source?: number }>(blocks: T[]): Omit<T, 'source'>[] {
+  return blocks.map(({ source: _source, ...block }) => block);
+}
+
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 function docxOf(body: string, styles?: string): Uint8Array {
@@ -198,7 +203,7 @@ describe('writeDocx', () => {
         ? { ...b, styleId: `Heading${b.headingLevel}` }
         : b,
     );
-    expect(doc.blocks).toEqual(expected);
+    expect(withoutSource(doc.blocks)).toEqual(expected);
     expect(doc.coreProperties.title).toBe('Doc');
     expect(doc.coreProperties.creator).toBe('Me');
     expect(doc.coreProperties.created).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
@@ -300,7 +305,7 @@ describe('docx paragraph, list, picture and page features', () => {
       footerDistance: 20,
     };
     const doc = readDocx(writeDocx({ blocks, section }));
-    expect(doc.blocks).toEqual(blocks);
+    expect(withoutSource(doc.blocks)).toEqual(blocks);
     expect(doc.section).toEqual(section);
   });
 
@@ -333,7 +338,7 @@ describe('docx paragraph, list, picture and page features', () => {
       type: 'table',
       rows: [{ cells: [{ blocks: [paragraph('a')] }, { blocks: [paragraph('b')] }] }],
     };
-    expect(readDocx(writeDocx({ blocks: [table] })).blocks[0]).toEqual(table);
+    expect(withoutSource(readDocx(writeDocx({ blocks: [table] })).blocks)[0]).toEqual(table);
   });
 
   it('maps highlight colours to their Word names', () => {
