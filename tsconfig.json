@@ -23,6 +23,9 @@
       "path": "packages/slides"
     },
     {
+      "path": "packages/pdf"
+    },
+    {
       "path": "packages/ui"
     },
     {

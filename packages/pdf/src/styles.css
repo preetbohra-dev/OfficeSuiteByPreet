@@ -1,0 +1,92 @@
+.wd-pdf-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--wd-bg);
+  color: var(--wd-text);
+}
+
+.wd-pdf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-surface);
+}
+
+.wd-pdf-pageno {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wd-pdf-pageno input {
+  width: 3.5em;
+  text-align: center;
+}
+
+.wd-pdf-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--wd-border);
+  margin: 0 4px;
+}
+
+.wd-pdf-spacer {
+  flex: 1;
+}
+
+.wd-pdf-find {
+  width: 200px;
+}
+
+.wd-pdf-matches {
+  min-width: 70px;
+  color: var(--wd-text-muted);
+}
+
+.wd-pdf-pages {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.wd-pdf-page {
+  flex: none;
+  background: #ffffff;
+  box-shadow: var(--wd-shadow);
+}
+
+.wd-pdf-page canvas {
+  display: block;
+}
+
+.wd-pdf-error {
+  flex: 1;
+  padding: 24px;
+}
+
+.wd-pdf-print {
+  display: none;
+}
+
+@media print {
+  .wd-pdf-app > :not(.wd-pdf-print) {
+    display: none !important;
+  }
+
+  .wd-pdf-print {
+    display: block;
+  }
+
+  .wd-pdf-print img {
+    display: block;
+    width: 100%;
+    page-break-after: always;
+  }
+}

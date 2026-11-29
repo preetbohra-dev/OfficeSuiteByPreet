@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   APPS,
-  DOCUMENT_KINDS,
+  EDITOR_KINDS,
   dirName,
   type RecentFile,
   type RecoveredFile,
@@ -146,7 +146,7 @@ export function Home() {
         <section aria-labelledby="new-heading">
           <h2 id="new-heading">New</h2>
           <div className="home__new">
-            {DOCUMENT_KINDS.map((kind) => (
+            {EDITOR_KINDS.map((kind) => (
               <button
                 key={kind}
                 className={`new-tile new-tile--${kind}`}

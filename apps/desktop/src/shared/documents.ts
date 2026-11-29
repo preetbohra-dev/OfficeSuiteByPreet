@@ -1,4 +1,4 @@
-export type DocumentKind = 'writer' | 'sheets' | 'slides';
+export type DocumentKind = 'writer' | 'sheets' | 'slides' | 'pdf';
 
 export interface AppInfo {
   name: string;
@@ -30,9 +30,18 @@ export const APPS: Record<DocumentKind, AppInfo> = {
     newLabel: 'Blank presentation',
     extensions: ['pptx', 'odp'],
   },
+  pdf: {
+    name: 'PDF',
+    kind: 'pdf',
+    label: 'PDF',
+    newLabel: '',
+    extensions: ['pdf'],
+  },
 };
 
 export const DOCUMENT_KINDS = Object.keys(APPS) as DocumentKind[];
+/** Apps that make new documents (the PDF viewer only opens files). */
+export const EDITOR_KINDS: DocumentKind[] = ['writer', 'sheets', 'slides'];
 
 export function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
@@ -125,7 +134,7 @@ export function targetFromSearch(search: string): WindowTarget {
   const view = params.get('view');
   const path = params.get('path') ?? undefined;
   const recovered = params.get('recovered') ?? undefined;
-  if (view === 'writer' || view === 'sheets' || view === 'slides') {
+  if (view === 'writer' || view === 'sheets' || view === 'slides' || view === 'pdf') {
     if (recovered) return { view, recovered };
     return path ? { view, path } : { view };
   }
