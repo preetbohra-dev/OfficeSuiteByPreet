@@ -179,3 +179,45 @@ test('Increase Indent never pushes text off the page', async () => {
     });
   expect(right).toBeLessThanOrEqual(page.x + page.width);
 });
+
+test('Office font names resolve to bundled metric-compatible fonts', async () => {
+  app = await launch();
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  await expect(doc.locator('[contenteditable="true"]').first()).toBeVisible();
+  const result = await doc.evaluate(async () => {
+    const pairs = [
+      ['Calibri', 'Carlito'],
+      ['Arial', 'Arimo'],
+      ['Times New Roman', 'Tinos'],
+      ['Courier New', 'Cousine'],
+    ];
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const width = (family: string) => {
+      ctx.font = `16px "${family}"`;
+      return ctx.measureText('The quick brown fox jumps over the lazy dog 0123456789').width;
+    };
+    const gaps: Record<string, number> = {};
+    for (const [office, open] of pairs) {
+      await document.fonts.load(`16px "${office}"`);
+      await document.fonts.load(`16px "${open}"`);
+      gaps[office!] = Math.abs(width(office!) - width(open!));
+    }
+    const loaded = (family: string) =>
+      [...document.fonts].some(
+        (f) => f.family.replace(/"/g, '') === family && f.status === 'loaded',
+      );
+    return {
+      gaps,
+      loaded: pairs.map(([office]) => loaded(office!)),
+      missing: loaded('No Such Font'),
+    };
+  });
+  // Same advance widths whether the Office font is installed or its stand-in is used.
+  for (const gap of Object.values(result.gaps)) expect(gap).toBeLessThan(0.5);
+  expect(result.loaded).toEqual([true, true, true, true]);
+  expect(result.missing).toBe(false);
+});
