@@ -246,6 +246,8 @@ const nodes: Record<string, NodeSpec> = {
       footer: { default: null },
       /** Comment[], in no particular order. Replaced, never mutated. */
       comments: { default: [] },
+      /** Track Changes is on: edits are recorded as insertion and deletion marks. */
+      trackChanges: { default: false },
     },
   },
   paragraph,
@@ -374,7 +376,26 @@ const nodes: Record<string, NodeSpec> = {
   },
 };
 
+/** A tracked change's author and date (ISO 8601), shown on hover. */
+const changeMark = (tag: 'ins' | 'del'): MarkSpec => ({
+  attrs: { author: { default: '' }, date: { default: null } },
+  inclusive: false,
+  excludes: 'insertion deletion',
+  toDOM: (mark) => [
+    tag,
+    {
+      class: `wd-${tag}`,
+      title: `${tag === 'ins' ? 'Inserted' : 'Deleted'} by ${mark.attrs.author}`,
+    },
+    0,
+  ],
+});
+
 const marks: Record<string, MarkSpec> = {
+  /** Tracked insertion. Not parsed from HTML: pasted text is plain new text. */
+  insertion: changeMark('ins'),
+  /** Tracked deletion: the text stays, struck through, until accepted. */
+  deletion: changeMark('del'),
   /**
    * Text a comment is about. Overlapping comments are separate marks. Not parsed from HTML, so
    * pasted text never points at a comment this document doesn't have.

@@ -39,6 +39,7 @@ import { PAGE_GAP_PX, paginationKey, PX_PER_PT, type PageMetrics } from './layou
 import { buildRegistry, run, type WriterCtx } from './registry';
 import { writerRibbon } from './ribbon';
 import { fillPageFields, schema, type HeaderFooter, type PageAttrs } from './schema';
+import { trackTransaction } from './track';
 import { countWords } from './wordcount';
 
 const APP_NAME = 'Workdeck Writer';
@@ -144,11 +145,13 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       attributes: { class: 'wd-writer-text', spellcheck: 'true', 'aria-label': 'Document' },
       dispatchTransaction(tr: Transaction) {
         if (editor.isDestroyed) return;
-        const next = editor.state.apply(tr);
+        // While Track Changes is on, edits become insertion/deletion marks.
+        const tracked = trackTransaction(editor.state, tr, hostRef.current.userName ?? '');
+        const next = editor.state.apply(tracked);
         editor.updateState(next);
         setEditorState(next);
         setRevision((r) => r + 1);
-        if (tr.docChanged) markDirty(!next.doc.eq(savedDoc.current));
+        if (tracked.docChanged) markDirty(!next.doc.eq(savedDoc.current));
       },
     });
     setView(editor);

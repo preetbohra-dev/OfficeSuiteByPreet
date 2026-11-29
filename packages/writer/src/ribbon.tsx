@@ -633,6 +633,67 @@ export function writerRibbon(
             ],
           },
           {
+            id: 'tracking',
+            label: 'Tracking',
+            icon: 'trackChanges',
+            controls: [
+              {
+                type: 'toggle',
+                id: 'track-toggle',
+                command: 'review.trackChanges',
+                icon: 'trackChanges',
+                size: 'large',
+                keytip: 'G',
+              },
+            ],
+          },
+          {
+            id: 'changes',
+            label: 'Changes',
+            icon: 'accept',
+            controls: [
+              {
+                type: 'split',
+                id: 'change-accept',
+                command: 'review.accept',
+                icon: 'accept',
+                size: 'large',
+                keytip: 'A',
+                items: [
+                  { id: 'accept-one', command: 'review.accept' },
+                  { id: 'accept-all', command: 'review.acceptAll' },
+                ],
+              },
+              {
+                type: 'split',
+                id: 'change-reject',
+                command: 'review.reject',
+                icon: 'reject',
+                keytip: 'J',
+                items: [
+                  { id: 'reject-one', command: 'review.reject' },
+                  { id: 'reject-all', command: 'review.rejectAll' },
+                ],
+              },
+              {
+                type: 'button',
+                id: 'change-prev',
+                command: 'review.previousChange',
+                label: 'Previous',
+                icon: 'chevronLeft',
+                keytip: 'F',
+              },
+              {
+                type: 'button',
+                id: 'change-next',
+                command: 'review.nextChange',
+                label: 'Next',
+                icon: 'chevronRight',
+                keytip: 'H',
+              },
+            ],
+          },
+          {
             id: 'comments',
             label: 'Comments',
             icon: 'comment',

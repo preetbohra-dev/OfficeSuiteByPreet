@@ -9,6 +9,7 @@ import {
   type DocxFootnote,
   type DocxPatchBlock,
   type DocxParagraph,
+  type DocxRevision,
   type DocxRun,
   type DocxSection,
   type DocxTable,
@@ -94,6 +95,13 @@ function marksFor(run: DocxRun): NodeJSON['marks'] {
   const { properties: props, link } = run;
   const marks: NonNullable<NodeJSON['marks']> = [];
   for (const id of run.comments ?? []) marks.push({ type: 'comment', attrs: { id } });
+  if (run.revision) {
+    const { kind, author, date } = run.revision;
+    marks.push({
+      type: kind === 'insert' ? 'insertion' : 'deletion',
+      attrs: { author, date: date ?? null },
+    });
+  }
   if (link !== undefined) marks.push({ type: 'link', attrs: { href: link } });
   if (props.bold) marks.push({ type: 'bold' });
   if (props.italic) marks.push({ type: 'italic' });
@@ -354,6 +362,7 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
       header: docx.header ?? null,
       footer: docx.footer ?? null,
       comments: docx.comments ?? [],
+      trackChanges: docx.trackRevisions === true,
     },
     content: content.length ? content : [{ type: 'paragraph' }],
   };
@@ -380,12 +389,22 @@ function runProperties(marks: readonly Mark[]): {
   props: RunProperties;
   link?: string;
   comments: number[];
+  revision?: DocxRevision;
 } {
   const props: RunProperties = {};
   let link: string | undefined;
   const comments: number[] = [];
+  let revision: DocxRevision | undefined;
   for (const mark of marks) {
     switch (mark.type.name) {
+      case 'insertion':
+      case 'deletion':
+        revision = {
+          kind: mark.type.name === 'insertion' ? 'insert' : 'delete',
+          author: mark.attrs.author as string,
+        };
+        if (mark.attrs.date) revision.date = mark.attrs.date as string;
+        break;
       case 'comment':
         comments.push(mark.attrs.id as number);
         break;
@@ -432,14 +451,18 @@ function runProperties(marks: readonly Mark[]): {
       }
     }
   }
-  return link === undefined ? { props, comments } : { props, link, comments };
+  const out: ReturnType<typeof runProperties> = { props, comments };
+  if (link !== undefined) out.link = link;
+  if (revision) out.revision = revision;
+  return out;
 }
 
 function runsOf(paragraph: Node, state: ExportState): DocxRun[] {
   const runs: DocxRun[] = [];
   paragraph.forEach((child) => {
-    const { props, link, comments } = runProperties(child.marks);
+    const { props, link, comments, revision } = runProperties(child.marks);
     const run: DocxRun = { properties: props, content: [] };
+    if (revision) run.revision = revision;
     if (link !== undefined) run.link = link;
     if (comments.length) run.comments = comments;
     if (child.isText) {
@@ -760,6 +783,7 @@ export function docToDocx(
     coreProperties,
     comments: state.comments,
     footnotes: state.footnotes,
+    trackRevisions: doc.attrs.trackChanges === true,
     section: {
       pageWidth: page.pageWidth,
       pageHeight: page.pageHeight,

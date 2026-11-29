@@ -114,7 +114,7 @@ describe('readDocx', () => {
     expect((doc.blocks[0] as DocxParagraph).headingLevel).toBe(3);
   });
 
-  it('reads runs inside hyperlinks, insertions, content controls and simple fields, but not deletions', () => {
+  it('reads runs inside hyperlinks, tracked changes, content controls and simple fields', () => {
     const doc = readDocx(
       docxOf(
         `<w:p><w:hyperlink r:id="rId9"><w:r><w:t>link</w:t></w:r></w:hyperlink>` +
@@ -127,8 +127,16 @@ describe('readDocx', () => {
       ),
     );
     expect(doc.blocks.map((b) => paragraphText(b as DocxParagraph))).toEqual([
-      'link+ins+sdt+1',
+      'link+insgone+sdt+1',
       'block sdt',
+    ]);
+    const runs = (doc.blocks[0] as DocxParagraph).runs;
+    expect(runs.map((r) => r.revision?.kind)).toEqual([
+      undefined,
+      'insert',
+      'delete',
+      undefined,
+      undefined,
     ]);
   });
 

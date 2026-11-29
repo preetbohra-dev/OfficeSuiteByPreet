@@ -39,6 +39,8 @@ export interface DocxWriteInput {
   comments?: DocxComment[];
   /** Footnotes, referenced by `footnote` run content. */
   footnotes?: DocxFootnote[];
+  /** Turns Track Changes on for whoever opens the file next. */
+  trackRevisions?: boolean;
 }
 
 const MAIN = '/word/document.xml';
@@ -54,6 +56,8 @@ interface WriteContext {
   drawings: number;
   links: Map<string, string>;
   numbering: Map<number, Map<number, { format?: string; start?: number }>>;
+  /** Last `w:id` given to a tracked change. */
+  revisionId: number;
   /** Each written comment's first and last run: its range starts before one and ends after the other. */
   commentBounds: Map<number, { first: DocxRun; last: DocxRun }>;
 }
@@ -165,10 +169,12 @@ function drawingXml(image: DocxImage, ctx: WriteContext): XmlElement {
 
 function runXml(run: DocxRun, ctx: WriteContext): XmlElement {
   const children: XmlElement[] = [];
+  // Deleted text is kept as w:delText.
+  const textName = run.revision?.kind === 'delete' ? 'w:delText' : 'w:t';
   for (const c of run.content) {
     if (c.type === 'text') {
       const preserve = /^\s|\s$|\s\s/.test(c.text) ? { 'xml:space': 'preserve' } : {};
-      children.push(el('w:t', preserve, c.text));
+      children.push(el(textName, preserve, c.text));
     } else if (c.type === 'tab') {
       children.push(el('w:tab'));
     } else if (c.type === 'image') {
@@ -223,6 +229,30 @@ function commentBounds(
   return out;
 }
 
+/** Writes runs, wrapping consecutive runs of one tracked change in its `w:ins` or `w:del`. */
+function withRevisions(runs: DocxRun[], ctx: WriteContext): XmlElement[] {
+  const out: XmlElement[] = [];
+  const key = (r: DocxRun) => (r.revision ? JSON.stringify(r.revision) : '');
+  for (let i = 0; i < runs.length;) {
+    const revision = runs[i]!.revision;
+    let j = i + 1;
+    while (j < runs.length && key(runs[j]!) === key(runs[i]!)) j++;
+    const xml = runs.slice(i, j).flatMap((r) => withCommentMarkers(r, ctx));
+    if (!revision) out.push(...xml);
+    else {
+      const name = revision.kind === 'insert' ? 'w:ins' : 'w:del';
+      const attrs = {
+        'w:id': ++ctx.revisionId,
+        'w:author': revision.author,
+        'w:date': revision.date,
+      };
+      out.push(el(name, attrs, xml));
+    }
+    i = j;
+  }
+  return out;
+}
+
 /** Writes runs, wrapping consecutive runs that share a link in one `w:hyperlink`. */
 function runsXml(runs: DocxRun[], ctx: WriteContext): XmlElement[] {
   const out: XmlElement[] = [];
@@ -230,7 +260,7 @@ function runsXml(runs: DocxRun[], ctx: WriteContext): XmlElement[] {
     const link = runs[i]!.link;
     let j = i + 1;
     while (j < runs.length && runs[j]!.link === link) j++;
-    const xml = runs.slice(i, j).flatMap((r) => withCommentMarkers(r, ctx));
+    const xml = withRevisions(runs.slice(i, j), ctx);
     if (link === undefined) out.push(...xml);
     else if (link.startsWith('#')) out.push(el('w:hyperlink', { 'w:anchor': link.slice(1) }, xml));
     else {
@@ -624,6 +654,7 @@ export function createDocxPackage(input: DocxWriteInput): OpcPackage {
     );
     pkg.addRelationship(MAIN, REL.comments, '/word/comments.xml');
   }
+  if (input.trackRevisions) setTrackRevisions(pkg, MAIN, true);
   if (input.footnotes?.length) {
     const root = footnotesRoot(input.footnotes.map(footnoteXml));
     pkg.writeXml('/word/footnotes.xml', createDocument(root), CT.docxFootnotes);
@@ -648,6 +679,8 @@ function newContext(pkg: OpcPackage, main: string, numIdOffset = 0): WriteContex
     links: new Map(),
     numbering: new Map(),
     commentBounds: new Map(),
+    // Clear of the small ids Word gives comments, bookmarks and the changes already in a file.
+    revisionId: 100000,
   };
 }
 
@@ -668,6 +701,8 @@ export interface DocxPatchInput {
   comments?: DocxComment[];
   /** The footnotes to keep; `undefined` keeps the footnotes part as it is. */
   footnotes?: DocxFootnote[];
+  /** Turns Track Changes on or off; `undefined` leaves the setting alone. */
+  trackRevisions?: boolean;
 }
 
 /**
@@ -828,6 +863,46 @@ function writeFootnotes(pkg: OpcPackage, main: string, notes: DocxFootnote[]): v
   pkg.writeXml(part, doc);
 }
 
+/** Settings that come before `w:trackRevisions` in CT_Settings, whose order Word enforces. */
+const BEFORE_TRACK_REVISIONS = new Set(
+  (
+    'writeProtection view zoom removePersonalInformation removeDateAndTime ' +
+    'doNotDisplayPageBoundaries displayBackgroundShape printPostScriptOverText ' +
+    'printFractionalCharacterWidth printFormsData embedTrueTypeFonts embedSystemFonts ' +
+    'saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges ' +
+    'bordersDoNotSurroundHeader bordersDoNotSurroundFooter gutterAtTop hideSpellingErrors ' +
+    'hideGrammaticalErrors activeWritingStyle proofState formsDesign attachedTemplate linkStyles ' +
+    'stylePaneFormatFilter stylePaneSortMethod documentType mailMerge revisionView'
+  ).split(' '),
+);
+
+/** Adds or removes `w:trackRevisions` in the settings part, creating the part if needed. */
+function setTrackRevisions(pkg: OpcPackage, main: string, on: boolean): void {
+  const part = pkg.findRelatedPart(main, REL.settings);
+  if (!part) {
+    if (!on) return;
+    const root = el('w:settings', { 'xmlns:w': NS.w }, el('w:trackRevisions'));
+    pkg.writeXml('/word/settings.xml', createDocument(root), CT.docxSettings);
+    pkg.addRelationship(main, REL.settings, '/word/settings.xml');
+    return;
+  }
+  const doc = pkg.readXml(part);
+  const children = doc.root.children;
+  const at = children.findIndex(
+    (c) => c.type === 'element' && localName(c.name) === 'trackRevisions',
+  );
+  if (at >= 0 === on) return;
+  if (!on) children.splice(at, 1);
+  else {
+    let insert = 0;
+    children.forEach((c, i) => {
+      if (c.type === 'element' && BEFORE_TRACK_REVISIONS.has(localName(c.name))) insert = i + 1;
+    });
+    children.splice(insert, 0, el('w:trackRevisions'));
+  }
+  pkg.writeXml(part, doc);
+}
+
 /** Updates page size and margins in the final section, keeping its other settings. */
 function patchSection(body: XmlElement, s: DocxSection): void {
   let sectPr = findChild(body, NS.w, 'sectPr');
@@ -927,6 +1002,7 @@ export function patchDocx(original: Uint8Array | OpcPackage, input: DocxPatchInp
   if (JSON.stringify(comments) !== JSON.stringify(before))
     writeComments(pkg, main, comments, before);
   if (input.footnotes) writeFootnotes(pkg, main, input.footnotes);
+  if (input.trackRevisions !== undefined) setTrackRevisions(pkg, main, input.trackRevisions);
   addDocProps(pkg, input.coreProperties ?? {});
   return pkg.save();
 }

@@ -37,7 +37,7 @@ export function setFootnoteText(pos: number, text: string): Command {
   return (state, dispatch) => {
     const node = pos >= 0 && pos < state.doc.content.size ? state.doc.nodeAt(pos) : null;
     if (!node || node.type !== schema.nodes.footnote) return false;
-    dispatch?.(state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, text }));
+    dispatch?.(state.tr.setNodeAttribute(pos, 'text', text));
     return true;
   };
 }

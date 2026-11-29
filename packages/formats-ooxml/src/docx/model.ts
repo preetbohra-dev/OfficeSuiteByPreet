@@ -48,6 +48,15 @@ export interface DocxRun {
   link?: string;
   /** Ids of the comments whose range covers this run. */
   comments?: number[];
+  /** A tracked insertion (`w:ins`) or deletion (`w:del`) this run belongs to. */
+  revision?: DocxRevision;
+}
+
+export interface DocxRevision {
+  kind: 'insert' | 'delete';
+  author: string;
+  /** ISO 8601 date-time. */
+  date?: string;
 }
 
 /**
@@ -169,6 +178,8 @@ export interface DocxDocument {
   footer?: DocxHeaderFooter;
   comments?: DocxComment[];
   footnotes?: DocxFootnote[];
+  /** Track Changes is on (`w:trackRevisions` in settings). */
+  trackRevisions?: boolean;
 }
 
 /** Builds a run from plain text; `\t` becomes a tab, `\n` a line break and `\f` a page break. */
