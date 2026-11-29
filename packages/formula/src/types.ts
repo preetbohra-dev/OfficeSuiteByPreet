@@ -98,4 +98,6 @@ export interface CellSource {
   hasSheet?(sheet: string): boolean;
   /** Formula text (without `=`) of a defined name, scoped to `sheet` first. */
   getName?(name: string, sheet: string): string | undefined;
+  /** The area a dynamic array formula at this cell spills into, if it spilled. */
+  getSpill?(sheet: string, row: number, col: number): RangeRef | undefined;
 }

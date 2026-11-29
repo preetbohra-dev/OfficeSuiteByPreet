@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatNumber, formatText } from './numfmt';
+import { formatNumber, formatText, pickSection } from './numfmt';
 
 describe('formatNumber', () => {
   it.each([
@@ -52,5 +52,30 @@ describe('formatText', () => {
     expect(formatText('abc', '0;0;0;"<"@">"')).toBe('<abc>');
     expect(formatText('abc', '@ "x"')).toBe('abc x');
     expect(formatText('abc', '0.00')).toBe('abc');
+  });
+});
+
+describe('format codes found in Excel files', () => {
+  it('chooses sections by [condition]', () => {
+    const f = '[>=1000]#,##0,"K";[<0]"neg "0;0';
+    expect(formatNumber(1500, f)).toBe('2K');
+    expect(formatNumber(-5, f)).toBe('-neg 5');
+    expect(formatNumber(12, f)).toBe('12');
+    expect(formatNumber(50, '[<100]"small";"big"')).toBe('small');
+    expect(formatNumber(500, '[<100]"small";"big"')).toBe('big');
+    expect(formatNumber(5, '[Red][<=10]0.0;[Blue]0')).toBe('5.0');
+    expect(pickSection(20, '[Red][<=10]0.0;[Blue]0').section).toBe('[Blue]0');
+  });
+
+  it('shows the symbol of [$€-407] currency codes and ignores bare locales', () => {
+    expect(formatNumber(1234.5, '#,##0.00 [$€-407]')).toBe('1,234.50 €');
+    expect(formatNumber(9, '[$£-809]0')).toBe('£9');
+    expect(formatNumber(9, '[$USD] 0')).toBe('USD 9');
+    expect(formatNumber(45000, '[$-409]mmm d, yyyy')).toBe('Mar 15, 2023');
+  });
+
+  it('shows Windows system date and time formats', () => {
+    expect(formatNumber(45000, '[$-F800]dddd, mmmm dd, yyyy')).toBe('Wednesday, March 15, 2023');
+    expect(formatNumber(0.75, '[$-F400]h:mm:ss AM/PM')).toBe('6:00:00 PM');
   });
 });

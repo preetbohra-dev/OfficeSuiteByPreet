@@ -34,6 +34,57 @@ function stripLiterals(section: string): string {
     .replace(/\[[^\]]*\]/g, '');
 }
 
+const CONDITION = /\[(<=|>=|<>|<|>|=)\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\]/;
+/** `[$€-407]`: a currency symbol with a locale; `[$-409]` is a locale alone. */
+const CURRENCY = /^\[\$([^\]-]*)(?:-[0-9A-Fa-f]+)?\]/;
+/** Windows system date/time formats, shown as the en-US long date and time. */
+const SYSTEM_FORMATS: Record<string, string> = {
+  F800: 'dddd, mmmm d, yyyy',
+  F400: 'h:mm:ss AM/PM',
+};
+
+function meets(value: number, m: RegExpExecArray): boolean {
+  const n = Number(m[2]);
+  switch (m[1]) {
+    case '<':
+      return value < n;
+    case '<=':
+      return value <= n;
+    case '>':
+      return value > n;
+    case '>=':
+      return value >= n;
+    case '=':
+      return value === n;
+    default:
+      return value !== n;
+  }
+}
+
+/**
+ * The section of a format code that applies to a number, and whether a minus sign is added.
+ * Sections are positive;negative;zero;text, or chosen by `[>=100]`-style conditions.
+ */
+export function pickSection(
+  value: number,
+  format: string,
+): { section: string; autoMinus: boolean } {
+  const sections = splitSections(format);
+  const conds = sections.slice(0, 2).map((s) => CONDITION.exec(s));
+  if (conds[0] || conds[1]) {
+    for (let i = 0; i < conds.length; i++) {
+      const m = conds[i];
+      if (m ? meets(value, m) : i === 1) return { section: sections[i]!, autoMinus: true };
+    }
+    // shortcut: with no third section Excel fills the cell with #; we use the last section.
+    return { section: sections[2] ?? sections.at(-1)!, autoMinus: true };
+  }
+  if (value < 0 && sections.length >= 2 && sections[1] !== '')
+    return { section: sections[1]!, autoMinus: false };
+  if (value === 0 && sections.length >= 3) return { section: sections[2]!, autoMinus: true };
+  return { section: sections[0]!, autoMinus: true };
+}
+
 function isDateFormat(section: string): boolean {
   return /[ymdhs]|AM\/PM|A\/P/i.test(stripLiterals(section));
 }
@@ -181,6 +232,8 @@ function formatNumberSection(value: number, section: string, autoMinus: boolean)
       toks.push({ lit: section[i + 1] ?? '' });
       i++;
     } else if (ch === '[') {
+      const currency = CURRENCY.exec(section.slice(i));
+      if (currency?.[1]) toks.push({ lit: currency[1] });
       const end = section.indexOf(']', i);
       i = end < 0 ? section.length : end;
     } else if (ch === '_') {
@@ -298,15 +351,10 @@ function formatNumberSection(value: number, section: string, autoMinus: boolean)
  * and date/time codes.
  */
 export function formatNumber(value: number, format: string): string {
-  const sections = splitSections(format);
-  let section = sections[0]!;
-  let autoMinus = true;
-  if (value < 0 && sections.length >= 2 && sections[1] !== '') {
-    section = sections[1]!;
-    autoMinus = false;
-  } else if (value === 0 && sections.length >= 3) {
-    section = sections[2]!;
-  }
+  const picked = pickSection(value, format);
+  const { autoMinus } = picked;
+  const system = /\[\$-(F800|F400)\]/i.exec(picked.section);
+  const section = system ? SYSTEM_FORMATS[system[1]!.toUpperCase()]! : picked.section;
   if (/^\s*general\s*$/i.test(stripLiterals(section)) || section.trim() === '') {
     const g = formatGeneral(Math.abs(value));
     return (value < 0 && autoMinus ? '-' : '') + section.replace(/general/i, g);

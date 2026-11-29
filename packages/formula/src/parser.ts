@@ -113,6 +113,10 @@ class Parser {
       case 'error':
         return { type: 'error', code: t.code };
       case 'ref':
+        if (this.isOp('#')) {
+          this.next();
+          return { type: 'call', name: 'ANCHORARRAY', args: [t.node] };
+        }
         return t.node;
       case 'ident': {
         const upper = t.name.toUpperCase();

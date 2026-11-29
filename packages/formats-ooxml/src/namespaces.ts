@@ -54,6 +54,7 @@ export const REL = {
   theme: R + 'theme',
   worksheet: R + 'worksheet',
   sharedStrings: R + 'sharedStrings',
+  sheetMetadata: R + 'sheetMetadata',
   slide: R + 'slide',
   slideLayout: R + 'slideLayout',
   slideMaster: R + 'slideMaster',
@@ -98,6 +99,8 @@ export const CT = {
   xlsxSharedStrings:
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml',
   xlsxStyles: 'application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml',
+  xlsxSheetMetadata:
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml',
   pptxMain: 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml',
   pptxSlide: 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml',
   pptxSlideLayout: 'application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml',

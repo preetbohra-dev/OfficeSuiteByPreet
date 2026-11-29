@@ -23,7 +23,13 @@ import { buildStyles } from './styles';
 export type CellInput =
   | CellValue
   | undefined
-  | { formula: string; value?: CellValue; style?: number }
+  | {
+      formula: string;
+      value?: CellValue;
+      style?: number;
+      /** A dynamic array formula and the range it spills into, e.g. `A1:A10`. */
+      spill?: string;
+    }
   | { value: CellValue; style?: number; formula?: undefined };
 
 export interface XlsxSheetInput {
@@ -111,10 +117,11 @@ function cellXml(ref: string, input: CellInput, strings: SharedStrings): XmlElem
     if (input.formula !== undefined) {
       const formula = input.formula.replace(/^=/, '');
       const { t, v } = valueAttrs(input.value ?? null);
+      // cm="1" points at the dynamic-array cell metadata, so Excel spills instead of CSE.
       return el(
         'c',
-        { r: ref, s, t },
-        el('f', {}, formula),
+        { r: ref, s, t, cm: input.spill ? 1 : undefined },
+        el('f', input.spill ? { t: 'array', ref: input.spill } : {}, formula),
         v !== undefined && el('v', {}, t === 'str' ? encodeExcelString(v) : v),
       );
     }
@@ -131,6 +138,53 @@ function cellXml(ref: string, input: CellInput, strings: SharedStrings): XmlElem
   const { t, v } = valueAttrs(input);
   return el('c', { r: ref, t }, v !== undefined && el('v', {}, v));
 }
+
+/** The one cell metadata record Excel uses to mark formulas as dynamic arrays. */
+const dynamicArrayMetadata = () =>
+  el(
+    'metadata',
+    {
+      xmlns: NS.x,
+      'xmlns:xda': 'http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray',
+    },
+    el(
+      'metadataTypes',
+      { count: 1 },
+      el('metadataType', {
+        name: 'XLDAPR',
+        minSupportedVersion: 120000,
+        copy: 1,
+        pasteAll: 1,
+        pasteValues: 1,
+        merge: 1,
+        splitFirst: 1,
+        rowColShift: 1,
+        clearFormats: 1,
+        clearComments: 1,
+        assign: 1,
+        coerce: 1,
+        cellMeta: 1,
+      }),
+    ),
+    el(
+      'futureMetadata',
+      { name: 'XLDAPR', count: 1 },
+      el(
+        'bk',
+        {},
+        el(
+          'extLst',
+          {},
+          el(
+            'ext',
+            { uri: '{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}' },
+            el('xda:dynamicArrayProperties', { fDynamic: 1, fCollapsed: 0 }),
+          ),
+        ),
+      ),
+    ),
+    el('cellMetadata', { count: 1 }, el('bk', {}, el('rc', { t: 1, v: 0 }))),
+  );
 
 const argb = (c: XlsxColor) => 'FF' + c.replace('#', '').toUpperCase();
 
@@ -371,6 +425,16 @@ export function createXlsxPackage(input: XlsxWriteInput): OpcPackage {
     );
     pkg.writeXml('/xl/sharedStrings.xml', createDocument(sst), CT.xlsxSharedStrings);
     pkg.addRelationship(book, REL.sharedStrings, '/xl/sharedStrings.xml');
+  }
+
+  const spills = input.sheets.some((s) =>
+    s.rows.some((r) =>
+      r?.some((c) => typeof c === 'object' && c !== null && 'spill' in c && c.spill),
+    ),
+  );
+  if (spills) {
+    pkg.writeXml('/xl/metadata.xml', createDocument(dynamicArrayMetadata()), CT.xlsxSheetMetadata);
+    pkg.addRelationship(book, REL.sheetMetadata, '/xl/metadata.xml');
   }
 
   const names: XmlElement[] = (input.definedNames ?? []).map((n) =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readXlsx } from '@workdeck/formats-ooxml';
+import { OpcPackage, readXlsx } from '@workdeck/formats-ooxml';
 import { parseRange } from '../model/address';
 import { SpreadsheetDocument } from '../model/document';
 import { decodeText, detectDelimiter, readDelimited, writeDelimited } from './csv';
@@ -150,5 +150,66 @@ describe('csv', () => {
     const doc = new SpreadsheetDocument();
     doc.enterText(doc.sheets[0]!, 0, 1, 'a\tb');
     expect(decodeText(writeDelimited(doc, doc.sheets[0]!, '\t'))).toBe('\t"a\tb"\r\n');
+  });
+});
+
+describe('xlsx dynamic arrays and number formats', () => {
+  it('saves a spill as one array formula and refills it when opened', () => {
+    const doc = new SpreadsheetDocument(['S']);
+    const s = doc.sheets[0]!;
+    doc.enterText(s, 0, 0, '=SEQUENCE(3)');
+    doc.enterText(s, 0, 1, '=XLOOKUP(2,A1:A3,A1:A3)');
+    doc.applyStyle(s, [r('A2')], { bold: true });
+    const bytes = writeWorkbook(doc);
+    const cells = readXlsx(bytes).sheets[0]!.cells;
+    const a1 = cells.find((c) => c.ref === 'A1')!;
+    expect([a1.formula, a1.formulaKind, a1.formulaRef]).toEqual([
+      '_xlfn.SEQUENCE(3)',
+      'array',
+      'A1:A3',
+    ]);
+    expect(cells.find((c) => c.ref === 'A2')).toMatchObject({ value: 2, style: 1 });
+    expect(cells.find((c) => c.ref === 'B1')!.formula).toBe('_xlfn.XLOOKUP(2,A1:A3,A1:A3)');
+
+    const back = readWorkbook(bytes);
+    const t = back.sheets[0]!;
+    expect(back.getInput(t, 0, 0)).toBe('=SEQUENCE(3)');
+    expect(back.getInput(t, 1, 0)).toBeNull();
+    expect([back.getValue(t, 1, 0), back.getValue(t, 2, 0), back.getValue(t, 0, 1)]).toEqual([
+      2, 3, 2,
+    ]);
+    expect(back.getInput(t, 0, 1)).toBe('=XLOOKUP(2,A1:A3,A1:A3)');
+    expect(back.getStyle(t, 1, 0).bold).toBe(true);
+    expect(back.isBlank(t, 1, 0)).toBe(false);
+  });
+
+  it('moves dates from the 1904 system and shows built-in accounting formats', () => {
+    const doc = new SpreadsheetDocument(['S']);
+    const s = doc.sheets[0]!;
+    doc.enterText(s, 0, 0, '45000');
+    doc.enterText(s, 1, 0, '45000');
+    doc.applyStyle(s, [r('A1')], { numFmt: 'm/d/yyyy' });
+    const pkg = OpcPackage.open(writeWorkbook(doc));
+    const book = new TextDecoder().decode(pkg.readPart('/xl/workbook.xml'));
+    pkg.writePart(
+      '/xl/workbook.xml',
+      book.replace('<bookViews>', '<workbookPr date1904="1"/><bookViews>'),
+    );
+    const back = readWorkbook(pkg.save());
+    const t = back.sheets[0]!;
+    expect([back.getValue(t, 0, 0), back.getValue(t, 1, 0)]).toEqual([46462, 45000]);
+    expect(back.getDisplay(t, 0, 0).text).toBe('3/16/2027');
+
+    const acct = new SpreadsheetDocument(['S']);
+    acct.enterText(acct.sheets[0]!, 0, 0, '-1234.5');
+    acct.applyStyle(acct.sheets[0]!, [r('A1')], {
+      numFmt: '_("$"* #,##0.00_);_("$"* \\(#,##0.00\\);_("$"* "-"??_);_(@_)',
+    });
+    const styles = new TextDecoder().decode(
+      OpcPackage.open(writeWorkbook(acct)).readPart('/xl/styles.xml'),
+    );
+    expect(styles).toContain('numFmtId="44"');
+    expect(styles).not.toContain('<numFmts');
+    expect(acct.getDisplay(acct.sheets[0]!, 0, 0).text.trim()).toBe('$(1,234.50)');
   });
 });

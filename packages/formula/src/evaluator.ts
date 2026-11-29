@@ -31,6 +31,7 @@ export interface EvalOptions {
   registry?: FunctionRegistry;
   now?: () => Date;
   random?: () => number;
+  onReference?: (ref: RangeRef) => void;
 }
 
 /** Builds an evaluation context with defaults for anything not given. */
@@ -43,6 +44,7 @@ export function createContext(source: CellSource, options: EvalOptions = {}): Ev
     registry: options.registry ?? defaultRegistry,
     now: options.now ?? (() => new Date()),
     random: options.random ?? Math.random,
+    onReference: options.onReference,
   };
 }
 
@@ -176,8 +178,8 @@ export function evaluate(node: Node, ctx: EvalContext): Value {
 }
 
 /**
- * Turns an evaluation result into what a cell displays: references are read, arrays give
- * their top-left value (spilling is not implemented yet) and blanks become 0.
+ * Turns an evaluation result into one value: references are read, arrays give their top-left
+ * value and blanks become 0. Workbook cells spill arrays instead.
  */
 export function toCellValue(v: Value, ctx: FnContext): Scalar {
   const s = toScalar(v, ctx);

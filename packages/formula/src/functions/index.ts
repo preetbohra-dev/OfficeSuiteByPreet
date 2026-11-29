@@ -1,3 +1,4 @@
+import { registerArray } from './array';
 import { registerDate } from './date';
 import { registerInfo } from './info';
 import { registerLogical } from './logical';
@@ -20,6 +21,7 @@ export function createDefaultRegistry(): FunctionRegistry {
   registerLookup(reg);
   registerInfo(reg);
   registerDate(reg);
+  registerArray(reg);
   return reg;
 }
 
