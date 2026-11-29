@@ -74,6 +74,19 @@ export function CommandProvider<Ctx>({
 
   useEffect(() => registry.changed.on(refresh), [registry, refresh]);
 
+  // Lets end-to-end tests drive every command the window offers.
+  useEffect(() => {
+    const target = globalThis as { __workdeckCommands?: unknown };
+    target.__workdeckCommands = {
+      ids: () => registry.list().map((c) => c.id),
+      isEnabled: (id: string) => registry.isEnabled(id, ctxRef.current),
+      run: (id: string) => registry.execute(id, ctxRef.current),
+    };
+    return () => {
+      delete target.__workdeckCommands;
+    };
+  }, [registry]);
+
   const execute = useCallback(
     async (id: string) => {
       const ran = await registry.execute(id, ctxRef.current);

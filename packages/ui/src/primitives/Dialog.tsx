@@ -55,8 +55,11 @@ export function Dialog({
       const node = ref.current;
       const target = event.target as Node | null;
       // Popovers opened from inside the dialog live in body portals; let them have focus.
-      const inPopover = target instanceof Element && !!target.closest('[data-wd-popover]');
-      if (node && target && !node.contains(target) && !inPopover) {
+      // Another open dialog keeps its own focus too: two traps pulling focus back and
+      // forth recurse until the stack overflows.
+      const elsewhere =
+        target instanceof Element && !!target.closest('[data-wd-popover], [role="dialog"]');
+      if (node && target && !node.contains(target) && !elsewhere) {
         (focusableWithin(node)[0] ?? node).focus();
       }
     };

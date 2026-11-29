@@ -41,6 +41,25 @@ describe('SheetsApp keyboard', () => {
     expect(formulaBar()).toBe('');
   });
 
+  it('Fill Down on the whole sheet stops at the used area instead of freezing', () => {
+    render(<SheetsApp host={host()} />);
+    const editor = screen.getByLabelText('Cell editor');
+    editor.focus();
+    for (const text of ['7', '']) {
+      if (text) fireEvent.input(editor, { target: { value: text } });
+      fireEvent.keyDown(editor, { key: 'Enter' });
+    }
+    fireEvent.input(editor, { target: { value: 'x' } });
+    fireEvent.keyDown(editor, { key: 'Enter' }); // A3 = x, so the used area is A1:A3
+    const started = performance.now();
+    fireEvent.keyDown(editor, { key: ' ', ctrlKey: true }); // select all of column A
+    fireEvent.keyDown(editor, { key: 'd', ctrlKey: true });
+    expect(performance.now() - started).toBeLessThan(2000);
+    // The cursor was on A4; A3 ("x") is inside the used area, so Fill Down replaced it.
+    fireEvent.keyDown(editor, { key: 'ArrowUp' });
+    expect(formulaBar()).toBe('7');
+  });
+
   it('Backspace clears a multi-cell selection, and Delete works with focus on the ribbon', () => {
     render(<SheetsApp host={host()} />);
     const editor = screen.getByLabelText('Cell editor');
