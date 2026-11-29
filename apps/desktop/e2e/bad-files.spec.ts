@@ -77,7 +77,7 @@ for (const ext of ['docx', 'xlsx', 'pptx']) {
 
 test('a CSV with broken quoting still opens', async () => {
   const { page, errors } = await open('odd.csv', 'a,"b""c\n"unterminated,1\n,,,\n\n"x\ny",2');
-  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(page.getByRole('application', { name: /grid/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -88,7 +88,8 @@ function SplitButton({ control, size }: { control: SplitControl; size: ControlSi
           data-rb-focus=""
           className={cx('wd-rb-btn', `wd-rb-btn--${size}`, 'wd-rb-split-main')}
           disabled={!state.enabled}
-          aria-label={size === 'small' ? label : undefined}
+          // Large split buttons show their label on the arrow half, so name this half too.
+          aria-label={size === 'medium' ? undefined : label}
           aria-keyshortcuts={state.shortcut}
           onClick={() => void state.run()}
         >

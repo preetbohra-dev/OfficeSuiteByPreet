@@ -195,7 +195,7 @@ test('Delete clears the cells selected with the mouse', async () => {
     app.waitForEvent('window'),
     home.getByRole('button', { name: /Blank workbook/ }).click(),
   ]);
-  const grid = book.getByRole('grid');
+  const grid = book.getByRole('application', { name: /grid/ });
   await expect(grid).toBeVisible();
   const box = (await grid.boundingBox())!;
   // Click a cell well inside the grid, below the headers, type two values down a column.

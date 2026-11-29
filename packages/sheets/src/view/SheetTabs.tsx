@@ -86,7 +86,7 @@ export function SheetTabs({ ctrl, onError, onConfirm }: SheetTabsProps) {
   };
 
   return (
-    <div className="ws-tabs" role="tablist" aria-label="Sheets">
+    <div className="ws-tabs">
       <button
         type="button"
         className="ws-tab-nav"
@@ -109,7 +109,7 @@ export function SheetTabs({ ctrl, onError, onConfirm }: SheetTabsProps) {
       >
         ›
       </button>
-      <div className="ws-tab-list">
+      <div className="ws-tab-list" role="tablist" aria-label="Sheets">
         {doc.sheets.map((s, i) => {
           const active = s.id === ctrl.activeSheetId;
           return (

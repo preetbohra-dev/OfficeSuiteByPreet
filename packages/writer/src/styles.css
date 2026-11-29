@@ -275,7 +275,8 @@
 .wd-style-preview--Heading2,
 .wd-style-preview--Heading3 {
   font-weight: bold;
-  color: #3730a3;
+  /* Follows the theme, so the preview stays readable on a dark ribbon. */
+  color: color-mix(in srgb, var(--wd-accent, #4f46e5) 75%, var(--wd-text, #1f1f1f));
 }
 .wd-style-preview--Heading1 {
   font-size: 14px;
@@ -285,7 +286,7 @@
 }
 .wd-style-preview--Quote {
   font-style: italic;
-  color: #404040;
+  color: var(--wd-text-muted, #404040);
 }
 
 .wd-table-grid {

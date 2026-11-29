@@ -1,11 +1,14 @@
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron';
 import { IPC } from '../shared/api';
 import { APPS, DOCUMENT_KINDS, type DocumentKind } from '../shared/documents';
+import type { ThemeChoice } from './theme';
 
 interface MenuActions {
   newDocument(kind: DocumentKind): void;
   open(): void;
   home(): void;
+  theme: ThemeChoice;
+  setTheme(theme: ThemeChoice): void;
 }
 
 /** Sends a command to the focused window's renderer, which runs it through its registry. */
@@ -68,6 +71,23 @@ export function buildMenu(actions: MenuActions): void {
         { role: 'resetZoom' },
         { type: 'separator' },
         { role: 'togglefullscreen' },
+        { type: 'separator' },
+        {
+          label: 'Theme',
+          submenu: (
+            [
+              ['system', 'Use System Setting'],
+              ['light', 'Light'],
+              ['dark', 'Dark'],
+            ] as const
+          ).map(([theme, label]) => ({
+            id: `theme-${theme}`,
+            label,
+            type: 'radio' as const,
+            checked: actions.theme === theme,
+            click: () => actions.setTheme(theme),
+          })),
+        },
         ...(app.isPackaged
           ? []
           : [{ type: 'separator' as const }, { role: 'toggleDevTools' as const }]),
