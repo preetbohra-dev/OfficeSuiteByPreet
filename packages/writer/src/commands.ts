@@ -216,18 +216,47 @@ function inList(state: EditorState): boolean {
 }
 
 const INDENT_STEP = 36;
+/** Narrowest line an indent may leave, like Word (it refuses indents past the margin). */
+const MIN_LINE_WIDTH = 72;
+/** Word supports nine list levels. */
+export const MAX_LIST_DEPTH = 9;
+
+/** The largest left indent that keeps at least MIN_LINE_WIDTH of text on the page. */
+export function maxIndentLeft(state: EditorState, attrs: Attrs): number {
+  const page = state.doc.attrs as PageAttrs;
+  const r = resolveParagraph(attrs);
+  const column = page.pageWidth - page.marginLeft - page.marginRight;
+  return Math.max(
+    0,
+    column - Math.max(0, r.indentRight) - Math.max(0, r.firstLine) - MIN_LINE_WIDTH,
+  );
+}
+
+function listDepth(state: EditorState): number {
+  const { $from } = state.selection;
+  let depth = 0;
+  for (let d = $from.depth; d > 0; d--) {
+    if ($from.node(d).type === schema.nodes.list_item) depth++;
+  }
+  return depth;
+}
 
 export const increaseIndent: Command = (state, dispatch) => {
-  if (inList(state)) return sinkListItem(schema.nodes.list_item!)(state, dispatch);
-  if (dispatch) {
-    const tr = state.tr;
-    forEachParagraph(state, (node, pos) => {
-      const left = resolveParagraph(node.attrs).indentLeft;
-      tr.setNodeMarkup(pos, undefined, { ...node.attrs, indentLeft: left + INDENT_STEP });
-    });
-    dispatch(tr);
+  if (inList(state)) {
+    if (listDepth(state) >= MAX_LIST_DEPTH) return false;
+    return sinkListItem(schema.nodes.list_item!)(state, dispatch);
   }
-  return true;
+  let changed = false;
+  const tr = state.tr;
+  forEachParagraph(state, (node, pos) => {
+    const left = resolveParagraph(node.attrs).indentLeft;
+    const next = Math.min(left + INDENT_STEP, maxIndentLeft(state, node.attrs));
+    if (next <= left) return;
+    changed = true;
+    tr.setNodeMarkup(pos, undefined, { ...node.attrs, indentLeft: next });
+  });
+  if (changed && dispatch) dispatch(tr);
+  return changed;
 };
 
 export const decreaseIndent: Command = (state, dispatch) => {

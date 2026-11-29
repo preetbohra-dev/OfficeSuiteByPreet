@@ -6,6 +6,7 @@ import {
   decreaseIndent,
   fontSizeAt,
   increaseIndent,
+  MAX_LIST_DEPTH,
   insertPageBreak,
   insertTable,
   isMarkActive,
@@ -23,7 +24,7 @@ import {
 } from './commands';
 import { createEditorState } from './editor';
 import { A4, schema } from './schema';
-import { doc, li, m, ol, p, pa, pageBreak, ul } from './test-utils';
+import { doc, docWith, li, m, ol, p, pa, pageBreak, ul } from './test-utils';
 
 function stateOf(d: ReturnType<typeof doc>, from = 1, to = from) {
   const state = createEditorState(d);
@@ -109,6 +110,53 @@ describe('paragraph formatting', () => {
     s = apply(apply(s, decreaseIndent), decreaseIndent);
     expect(s.doc.child(0).attrs.indentLeft).toBeNull();
     expect(decreaseIndent(s)).toBe(false);
+  });
+
+  it('never indents text past the right margin', () => {
+    // Letter, 1" margins: a 468pt column; at least 72pt of line must remain.
+    let s = stateOf(doc(p('a')));
+    for (let i = 0; i < 30 && increaseIndent(s); i++) s = apply(s, increaseIndent);
+    expect(s.doc.child(0).attrs.indentLeft).toBe(396);
+    expect(increaseIndent(s)).toBe(false);
+    s = apply(s, decreaseIndent);
+    expect(s.doc.child(0).attrs.indentLeft).toBe(360);
+  });
+
+  it('counts first-line and right indents and the page width against the limit', () => {
+    let s = stateOf(doc(pa({ firstLine: 36, indentRight: 36 }, 'a')));
+    for (let i = 0; i < 30 && increaseIndent(s); i++) s = apply(s, increaseIndent);
+    expect(s.doc.child(0).attrs.indentLeft).toBe(468 - 36 - 36 - 72);
+
+    const narrow = docWith({ pageWidth: 300, marginLeft: 72, marginRight: 72 }, p('a'));
+    let n = stateOf(narrow);
+    for (let i = 0; i < 10 && increaseIndent(n); i++) n = apply(n, increaseIndent);
+    expect(n.doc.child(0).attrs.indentLeft).toBe(300 - 144 - 72);
+  });
+
+  it('refuses to indent when the column is already too narrow', () => {
+    const tiny = docWith({ pageWidth: 200, marginLeft: 72, marginRight: 72 }, p('a'));
+    expect(increaseIndent(stateOf(tiny))).toBe(false);
+  });
+
+  it('stops nesting lists at nine levels', () => {
+    // A list nested `levels` deep whose innermost list has two items.
+    const nestedList = (levels: number): ReturnType<typeof ul> =>
+      levels === 1 ? ul(li(p('a')), li(p('b'))) : ul(li(p('x'), nestedList(levels - 1)));
+    const cursorAtEnd = (d: ReturnType<typeof doc>) => {
+      const s = createEditorState(d);
+      return s.apply(s.tr.setSelection(TextSelection.atEnd(s.doc)));
+    };
+    const depthOf = (s: EditorState) => {
+      let depth = 0;
+      const { $from } = s.selection;
+      for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'list_item') depth++;
+      return depth;
+    };
+    const eight = cursorAtEnd(doc(nestedList(MAX_LIST_DEPTH - 1)));
+    expect(depthOf(apply(eight, increaseIndent))).toBe(MAX_LIST_DEPTH);
+    const nine = cursorAtEnd(doc(nestedList(MAX_LIST_DEPTH)));
+    expect(depthOf(nine)).toBe(MAX_LIST_DEPTH);
+    expect(increaseIndent(nine)).toBe(false);
   });
 });
 

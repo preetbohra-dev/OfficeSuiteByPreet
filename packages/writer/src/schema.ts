@@ -82,8 +82,9 @@ export function paragraphCss(attrs: Attrs): string {
   if (r.style.bold) css.push('font-weight:bold');
   if (r.style.italic) css.push('font-style:italic');
   if (r.style.color) css.push(`color:${r.style.color}`);
-  if (r.indentLeft) css.push(`margin-left:${pt(r.indentLeft)}`);
-  if (r.indentRight) css.push(`margin-right:${pt(r.indentRight)}`);
+  // Clamped so an indent from another app can never push text off the page.
+  if (r.indentLeft) css.push(`margin-left:min(${pt(r.indentLeft)},calc(100% - 72pt))`);
+  if (r.indentRight) css.push(`margin-right:min(${pt(r.indentRight)},calc(100% - 72pt))`);
   if (r.firstLine) css.push(`text-indent:${pt(r.firstLine)}`);
   return css.join(';');
 }

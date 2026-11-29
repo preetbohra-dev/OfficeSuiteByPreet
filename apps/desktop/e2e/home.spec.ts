@@ -150,3 +150,32 @@ test('a new document takes typing and saves as a .docx', async () => {
   expect(readFileSync(target).subarray(0, 2).toString()).toBe('PK');
   await expect(doc).toHaveTitle(/Letter/);
 });
+
+test('Increase Indent never pushes text off the page', async () => {
+  app = await launch();
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  const text = doc.locator('[contenteditable="true"]').first();
+  const box = (await text.boundingBox())!;
+  await doc.mouse.click(box.x + 120, box.y + 120);
+  await doc.keyboard.type('Indented text stays on the page.');
+  for (let i = 0; i < 20; i++) await doc.keyboard.press('ControlOrMeta+M');
+
+  const page = (await doc.locator('.wd-writer-page').first().boundingBox())!;
+  const line = (await text.locator('p').first().boundingBox())!;
+  expect(line.x).toBeGreaterThan(page.x);
+  expect(line.x + line.width).toBeLessThanOrEqual(page.x + page.width);
+  // The visible text itself, not only its box, must end inside the page.
+  const right = await text
+    .locator('p')
+    .first()
+    .evaluate((p) => {
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      return range.getBoundingClientRect().right;
+    });
+  expect(right).toBeLessThanOrEqual(page.x + page.width);
+});
