@@ -111,7 +111,7 @@
   vertical-align: baseline;
 }
 .wd-writer-text img.ProseMirror-selectednode {
-  outline: 2px solid var(--wd-accent, #2b579a);
+  outline: 2px solid var(--wd-accent, #4f46e5);
 }
 
 /* Page gaps: sized by the pagination plugin. */
@@ -145,7 +145,7 @@
   background: #fff;
 }
 .wd-page-break.ProseMirror-selectednode {
-  border-top-color: var(--wd-accent, #2b579a);
+  border-top-color: var(--wd-accent, #4f46e5);
 }
 
 /* Tables */
@@ -181,7 +181,7 @@
   right: -2px;
   bottom: -2px;
   width: 4px;
-  background: var(--wd-accent, #2b579a);
+  background: var(--wd-accent, #4f46e5);
   pointer-events: none;
 }
 .wd-writer-text.resize-cursor {
@@ -275,7 +275,7 @@
 .wd-style-preview--Heading2,
 .wd-style-preview--Heading3 {
   font-weight: bold;
-  color: #2f5496;
+  color: #3730a3;
 }
 .wd-style-preview--Heading1 {
   font-size: 14px;
@@ -309,8 +309,8 @@
   cursor: pointer;
 }
 .wd-table-grid-cell.is-on {
-  background: color-mix(in srgb, var(--wd-accent, #2b579a) 25%, transparent);
-  border-color: var(--wd-accent, #2b579a);
+  background: color-mix(in srgb, var(--wd-accent, #4f46e5) 25%, transparent);
+  border-color: var(--wd-accent, #4f46e5);
 }
 
 /* ---------- Dialogs and File view ---------- */

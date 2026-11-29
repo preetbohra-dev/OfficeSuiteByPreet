@@ -341,7 +341,7 @@ function stylesXml(): XmlElement {
         'w:rPr',
         {},
         el('w:b'),
-        el('w:color', { 'w:val': '2F5496' }),
+        el('w:color', { 'w:val': '3730A3' }),
         el('w:sz', { 'w:val': sz }),
         el('w:szCs', { 'w:val': sz }),
       ),

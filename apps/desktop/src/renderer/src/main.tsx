@@ -8,6 +8,8 @@ import './styles.css';
 
 const target = targetFromSearch(window.location.search);
 document.documentElement.dataset.platform = window.workdeck.platform;
+// Picks the app's accent colour from @workdeck/ui (Writer indigo, Sheets amber, Slides rose).
+if (target.view !== 'home') document.documentElement.dataset.wdApp = target.view;
 forwardMenuCommands(window.workdeck);
 
 createRoot(document.getElementById('root')!).render(

@@ -2,15 +2,16 @@ import type { ReactNode } from 'react';
 import { niceTicks, type ChartData } from '../model/chart';
 import type { ChartType } from '../model/sheet';
 
+/** Workdeck's own default series palette. */
 export const SERIES_COLORS = [
-  '#4472C4',
-  '#ED7D31',
-  '#A5A5A5',
-  '#FFC000',
-  '#5B9BD5',
-  '#70AD47',
-  '#264478',
-  '#9E480E',
+  '#4F46E5',
+  '#D97706',
+  '#0F766E',
+  '#BE185D',
+  '#2563EB',
+  '#65A30D',
+  '#7C3AED',
+  '#475569',
 ];
 
 function fmt(n: number): string {

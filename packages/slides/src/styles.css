@@ -4,9 +4,6 @@
  */
 
 .wd-sl-app {
-  --wd-accent: #b4532a;
-  --wd-accent-hover: #9c4522;
-  --wd-accent-soft: #f6e1d6;
   --wd-sl-select: #2f7bd8;
   --wd-sl-guide: #e0457b;
   position: relative;
