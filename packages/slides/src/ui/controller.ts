@@ -3,7 +3,7 @@ import type { Box } from '../model/geometry';
 import { addShapes, cloneShapes, createImage, createPresentation, getShape } from '../model/ops';
 import { DeckStore, MediaStore } from '../model/store';
 import type { Presentation, Shape } from '../model/types';
-import { exportPptx, importPptx } from '../pptx/convert';
+import { exportOdp, exportPptx, importOdp, importPptx } from '../pptx/convert';
 import type { EditorFile, EditorHost } from '../host';
 
 export type ViewMode = 'normal' | 'sorter' | 'notes';
@@ -86,7 +86,9 @@ export class SlidesController {
     let error: string | null = null;
     if (file?.data && file.data.length > 0) {
       try {
-        deck = importPptx(file.data, media);
+        deck = /\.odp$/i.test(file.name)
+          ? importOdp(file.data, media)
+          : importPptx(file.data, media);
       } catch (e) {
         error = `Workdeck could not open ${file.name}: ${e instanceof Error ? e.message : String(e)}`;
       }
@@ -239,10 +241,16 @@ export class SlidesController {
     return exportPptx(this.deck, this.store.media);
   }
 
-  async save(saveAs: boolean): Promise<void> {
+  /** The format the file saves back to: .odp files stay .odp, everything else is .pptx. */
+  get format(): 'pptx' | 'odp' {
+    return /\.odp$/i.test(this.fileName) ? 'odp' : 'pptx';
+  }
+
+  async save(saveAs: boolean, as: 'pptx' | 'odp' = this.format): Promise<void> {
     this.stopEditing();
     try {
-      const name = await this.host.save(this.exportBytes(), 'pptx', { saveAs });
+      const data = as === 'odp' ? exportOdp(this.deck, this.store.media) : this.exportBytes();
+      const name = await this.host.save(data, as, { saveAs: saveAs || as !== this.format });
       if (name === undefined) return;
       this.fileName = name;
       this.store.markSaved();

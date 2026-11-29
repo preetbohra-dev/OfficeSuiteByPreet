@@ -15,7 +15,7 @@ import {
 import { MediaStore } from '../model/store';
 import { THEMES } from '../model/themes';
 import type { AutoShape, Presentation, Shape } from '../model/types';
-import { exportPptx, importPptx } from './convert';
+import { exportOdp, exportPptx, importOdp, importPptx } from './convert';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 5, 6, 7]);
 
@@ -144,6 +144,26 @@ describe('pptx round trip', () => {
     const picture = back.slides[2]!.shapes.find((s) => s.type === 'image')!;
     expect(picture.type === 'image' && media2.get(picture.mediaId)?.data).toEqual(PNG);
     expect(back.theme.id).toBe(THEMES[3]!.id);
+  });
+
+  it('keeps slides, text, shapes and pictures through .odp', () => {
+    const media = new MediaStore();
+    const original = build(media);
+    const media2 = new MediaStore();
+    const back = importOdp(exportOdp(original, media), media2);
+    expect(back.slides.map((s) => s.layout)).toEqual(original.slides.map((s) => s.layout));
+    const text = (p: Presentation) =>
+      p.slides.map((s) =>
+        s.shapes.flatMap((sh) =>
+          sh.type === 'shape'
+            ? (sh.text?.paragraphs ?? []).map((x) => x.runs.map((r) => r.text).join(''))
+            : [],
+        ),
+      );
+    expect(text(back)).toEqual(text(original));
+    const picture = back.slides[2]!.shapes.find((s) => s.type === 'image')!;
+    expect(picture.type === 'image' && media2.get(picture.mediaId)?.data).toEqual(PNG);
+    expect(back.slides.map((s) => s.notes)).toEqual(original.slides.map((s) => s.notes));
   });
 
   it('is readable by the plain text reader', () => {

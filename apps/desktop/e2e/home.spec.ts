@@ -302,6 +302,40 @@ test('a workbook saved as .ods opens again with its formulas', async () => {
   await expect(reopened.getByLabel('Formula Bar')).toHaveValue('=A1+2');
 });
 
+test('a presentation saved as .odp opens again with its slides', async () => {
+  const target = join(userData, 'Deck.odp');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const home = await app.firstWindow();
+  const [deck] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank presentation/ }).click(),
+  ]);
+  await expect(deck.getByRole('tab', { name: 'Design', exact: true })).toBeVisible();
+  await deck.keyboard.press('ControlOrMeta+M');
+  await deck.keyboard.press('ControlOrMeta+M');
+  await deck.getByRole('button', { name: 'File', exact: true }).click();
+  await deck.getByRole('button', { name: 'Save As', exact: true }).click();
+  await deck.getByRole('button', { name: /OpenDocument Presentation/ }).click();
+  await expect.poll(() => existsSync(target)).toBe(true);
+  expect(readFileSync(target).subarray(30, 85).toString()).toBe(
+    'mimetypeapplication/vnd.oasis.opendocument.presentation',
+  );
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = (() => 0) as never;
+  });
+  await app.close();
+
+  app = await launch(target);
+  const reopened = await app.firstWindow();
+  await expect(reopened).toHaveTitle(/Deck\.odp/);
+  await expect(reopened.getByRole('listbox', { name: 'Slides' }).getByRole('option')).toHaveCount(
+    3,
+  );
+});
+
 test('a file passed on the command line opens and joins the recent list', async () => {
   const file = join(userData, 'Quarterly Report.csv');
   writeFileSync(file, ['Region,Total', 'North,42', ''].join('\n'));

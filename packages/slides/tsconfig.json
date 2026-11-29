@@ -5,5 +5,10 @@
     "rootDir": "src"
   },
   "include": ["src"],
-  "references": [{ "path": "../core" }, { "path": "../formats-ooxml" }, { "path": "../ui" }]
+  "references": [
+    { "path": "../core" },
+    { "path": "../formats-odf" },
+    { "path": "../formats-ooxml" },
+    { "path": "../ui" }
+  ]
 }

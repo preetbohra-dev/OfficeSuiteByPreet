@@ -18,6 +18,7 @@ import {
   type PptxTransform,
   type PptxUnknownDrawing,
 } from '@workdeck/formats-ooxml';
+import { readOdp, writeOdp } from '@workdeck/formats-odf';
 import { unionBounds } from '../model/geometry';
 import { LAYOUTS, layoutFromPptxType, layoutInfo, layoutPlaceholders } from '../model/layouts';
 import { newId } from '../model/ops';
@@ -386,6 +387,11 @@ export function importPptx(bytes: Uint8Array, media: MediaStore): Presentation {
   return deckToPresentation(readPptxDeck(bytes), media);
 }
 
+/** Reads .odp bytes into the Slides model. */
+export function importOdp(bytes: Uint8Array, media: MediaStore): Presentation {
+  return deckToPresentation(readOdp(bytes), media);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Export
 
@@ -604,4 +610,9 @@ export function presentationToDeck(p: Presentation, media: MediaStore): PptxDeck
 /** Writes the Slides model to .pptx bytes. */
 export function exportPptx(p: Presentation, media: MediaStore): Uint8Array {
   return writePptxDeck(presentationToDeck(p, media));
+}
+
+/** Writes the Slides model to .odp bytes. */
+export function exportOdp(p: Presentation, media: MediaStore): Uint8Array {
+  return writeOdp(presentationToDeck(p, media));
 }
