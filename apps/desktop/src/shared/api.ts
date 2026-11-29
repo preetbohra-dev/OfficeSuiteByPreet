@@ -5,6 +5,7 @@ import type {
   RecoveredFile,
   WindowTarget,
 } from './documents';
+import type { ContentMatch } from './search';
 import type { UpdateInfo } from './updates';
 
 /** The bridge the preload script exposes to the renderer as `window.workdeck`. */
@@ -40,6 +41,8 @@ export interface WorkdeckApi {
   listRecovered(): Promise<RecoveredFile[]>;
   readRecovered(id: string): Promise<OpenedFile>;
   discardRecovered(id: string): Promise<RecoveredFile[]>;
+  /** Recent files whose contents contain the text, with a snippet around the match. */
+  searchContents(query: string): Promise<ContentMatch[]>;
   /** A newer release on GitHub, if there is one. */
   checkForUpdate(): Promise<UpdateInfo | undefined>;
 }
@@ -61,4 +64,5 @@ export const IPC = {
   readRecovered: 'workdeck:read-recovered',
   discardRecovered: 'workdeck:discard-recovered',
   checkForUpdate: 'workdeck:check-for-update',
+  searchContents: 'workdeck:search-contents',
 } as const;
