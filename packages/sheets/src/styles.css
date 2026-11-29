@@ -1,12 +1,9 @@
 /*
- * Workdeck Sheets. Builds on @workdeck/ui's tokens; Sheets tints the chrome green like Excel.
+ * Workdeck Sheets. Builds on @workdeck/ui's tokens; Sheets uses the amber app accent.
  * The grid itself stays white in every theme (it is the document).
  */
 
 .ws-app {
-  --wd-accent: #107c41;
-  --wd-accent-hover: #0c6b37;
-  --wd-accent-soft: #d3ead9;
   --ws-grid-border: var(--wd-border);
   height: 100%;
   position: relative;

@@ -33,10 +33,10 @@ export const LIGHT_COLORS: GridColors = {
   header: '#F5F5F5',
   headerText: '#444444',
   headerBorder: '#D4D4D4',
-  headerSelected: '#D3E3D7',
-  headerSelectedText: '#0F5B30',
-  accent: '#107C41',
-  selectionFill: 'rgba(16, 124, 65, 0.12)',
+  headerSelected: '#FDE9C9',
+  headerSelectedText: '#7C2D12',
+  accent: '#B45309',
+  selectionFill: 'rgba(180, 83, 9, 0.12)',
   text: '#000000',
 };
 
