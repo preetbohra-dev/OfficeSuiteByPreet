@@ -18,7 +18,11 @@ registerOfficeFonts();
 void (target.view === 'home' ? Promise.resolve() : loadDefaultFonts()).then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      {target.view === 'home' ? <Home /> : <DocumentWindow kind={target.view} path={target.path} />}
+      {target.view === 'home' ? (
+        <Home />
+      ) : (
+        <DocumentWindow kind={target.view} path={target.path} recovered={target.recovered} />
+      )}
     </StrictMode>,
   ),
 );

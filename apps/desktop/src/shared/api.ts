@@ -1,4 +1,11 @@
-import type { DocumentKind, OpenedFile, RecentFile, WindowTarget } from './documents';
+import type {
+  DocumentKind,
+  OpenedFile,
+  RecentFile,
+  RecoveredFile,
+  WindowTarget,
+} from './documents';
+import type { UpdateInfo } from './updates';
 
 /** The bridge the preload script exposes to the renderer as `window.workdeck`. */
 export interface WorkdeckApi {
@@ -25,6 +32,16 @@ export interface WorkdeckApi {
   setDirty(dirty: boolean): void;
   /** Called with a menu command id (e.g. "file.save") chosen from the native menu. */
   onMenuCommand(listener: (command: string) => void): () => void;
+  /** Milliseconds between autosaves of a window with unsaved changes. */
+  autosaveInterval: number;
+  /** Keeps this window's unsaved document (native format) for recovery after a crash. */
+  autosave(data: Uint8Array): void;
+  /** Documents autosaved by windows that did not close normally. */
+  listRecovered(): Promise<RecoveredFile[]>;
+  readRecovered(id: string): Promise<OpenedFile>;
+  discardRecovered(id: string): Promise<RecoveredFile[]>;
+  /** A newer release on GitHub, if there is one. */
+  checkForUpdate(): Promise<UpdateInfo | undefined>;
 }
 
 export const IPC = {
@@ -39,4 +56,9 @@ export const IPC = {
   revealInFolder: 'workdeck:reveal-in-folder',
   setDirty: 'workdeck:set-dirty',
   menuCommand: 'workdeck:menu-command',
+  autosave: 'workdeck:autosave',
+  listRecovered: 'workdeck:list-recovered',
+  readRecovered: 'workdeck:read-recovered',
+  discardRecovered: 'workdeck:discard-recovered',
+  checkForUpdate: 'workdeck:check-for-update',
 } as const;

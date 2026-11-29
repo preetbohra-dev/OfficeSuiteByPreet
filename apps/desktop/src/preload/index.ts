@@ -25,6 +25,12 @@ const api: WorkdeckApi = {
     document.title = title;
   },
   setDirty: (dirty) => ipcRenderer.send(IPC.setDirty, dirty),
+  autosaveInterval: Number(argument('workdeck-autosave')) || 60_000,
+  autosave: (data) => ipcRenderer.send(IPC.autosave, data),
+  listRecovered: () => ipcRenderer.invoke(IPC.listRecovered),
+  readRecovered: (id) => ipcRenderer.invoke(IPC.readRecovered, id),
+  discardRecovered: (id) => ipcRenderer.invoke(IPC.discardRecovered, id),
+  checkForUpdate: () => ipcRenderer.invoke(IPC.checkForUpdate),
   onMenuCommand: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, command: string) => listener(command);
     ipcRenderer.on(IPC.menuCommand, handler);

@@ -15,4 +15,6 @@ export interface EditorHost {
   setTitle(title: string): void;
   setDirty(dirty: boolean): void;
   print(): void;
+  /** Gives the host the document in its native format, for autosave and crash recovery. */
+  registerSnapshot?(snapshot: () => Uint8Array): void;
 }

@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, screen, shell } from 'electron';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { samePath, targetToQuery, type WindowTarget } from '../shared/documents';
+import { forget, track } from './recovery';
 
 const targets = new Map<number, WindowTarget>();
 const dirty = new Set<number>();
@@ -9,7 +10,11 @@ const dirty = new Set<number>();
 /** Marks a window as having unsaved changes (macOS also shows the dot in the close button). */
 export function setDirty(window: BrowserWindow, isDirty: boolean): void {
   if (isDirty) dirty.add(window.id);
-  else dirty.delete(window.id);
+  else {
+    dirty.delete(window.id);
+    // Saved: the autosaved copy is no longer needed.
+    void forget(window.id);
+  }
   if (process.platform === 'darwin') window.setDocumentEdited(isDirty);
 }
 
@@ -63,7 +68,8 @@ export function openWindow(target: WindowTarget): BrowserWindow {
     const same =
       shown &&
       ((target.view === 'home' && shown.view === 'home') ||
-        (target.path && shown.path && samePath(target.path, shown.path)));
+        (target.path && shown.path && samePath(target.path, shown.path)) ||
+        (target.recovered && shown.recovered === target.recovered));
     if (same) {
       if (window.isMinimized()) window.restore();
       window.focus();
@@ -90,14 +96,19 @@ export function openWindow(target: WindowTarget): BrowserWindow {
       additionalArguments: [
         `--workdeck-version=${app.getVersion()}`,
         `--workdeck-user=${userName()}`,
+        // Tests shorten the autosave interval.
+        `--workdeck-autosave=${Number(process.env.WORKDECK_AUTOSAVE_MS) || 60_000}`,
       ],
     },
   });
   targets.set(window.id, target);
   const id = window.id;
+  void track(id, target);
   window.on('closed', () => {
     targets.delete(id);
     dirty.delete(id);
+    // Closed on purpose (saved, or "Close Without Saving"): nothing to recover.
+    void forget(id, true);
   });
   window.on('close', (event) => {
     if (!dirty.has(id)) return;

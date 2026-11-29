@@ -83,6 +83,7 @@ function NotesEditor({
 /** Workdeck Slides: a complete presentation editor window. */
 export function SlidesApp({ file, host }: SlidesAppProps) {
   const [ctl] = useState(() => new SlidesController(host, file));
+  useEffect(() => host.registerSnapshot?.(() => ctl.exportBytes()), [ctl, host]);
   const openAudience = useMemo(
     () => (host.openAudienceWindow ? () => host.openAudienceWindow!() : undefined),
     [host],

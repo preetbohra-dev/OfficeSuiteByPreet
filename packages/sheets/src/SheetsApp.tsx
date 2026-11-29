@@ -110,6 +110,10 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
 
   const focusGrid = useCallback(() => focusGridRef.current(), []);
 
+  useEffect(() => {
+    host.registerSnapshot?.(() => writeWorkbook(doc, doc.sheets.indexOf(ctrl.sheet)));
+  }, [host, doc, ctrl]);
+
   const save = useCallback(
     async (saveAs: boolean, fmt?: string) => {
       if (ctrl.edit && ctrl.commitEdit('none')) return;

@@ -16,26 +16,38 @@ const EDITORS = { writer: WriterApp, sheets: SheetsApp, slides: SlidesApp };
  * One document window: reads the file through the approved-path bridge, then mounts
  * the app's editor with a host that saves through the native dialogs.
  */
-export function DocumentWindow({ kind, path }: { kind: DocumentKind; path?: string }) {
+export function DocumentWindow({
+  kind,
+  path,
+  recovered,
+}: {
+  kind: DocumentKind;
+  path?: string;
+  /** Id of an autosaved copy to open instead of a file. */
+  recovered?: string;
+}) {
   const app = APPS[kind];
   const [file, setFile] = useState<OpenedFile>();
   const [error, setError] = useState<string>();
-  const host = useMemo(() => createHost(window.workdeck, kind, path), [kind, path]);
-  const loading = !!path && !file && !error;
+  const host = useMemo(
+    () =>
+      createHost(window.workdeck, kind, path, undefined, file && recovered ? file.name : undefined),
+    [kind, path, recovered, file],
+  );
+  const loading = (!!path || !!recovered) && !file && !error;
 
   useEffect(() => {
-    if (!path) {
+    if (!path && !recovered) {
       window.workdeck.setTitle(`${app.label}1 - Workdeck ${app.name}`);
       return;
     }
-    window.workdeck
-      .readFile(path)
+    (recovered ? window.workdeck.readRecovered(recovered) : window.workdeck.readFile(path!))
       .then((opened) => {
         setFile(opened);
         window.workdeck.setTitle(`${opened.name} - Workdeck ${app.name}`);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-  }, [app, path]);
+  }, [app, path, recovered]);
 
   if (error) {
     return (

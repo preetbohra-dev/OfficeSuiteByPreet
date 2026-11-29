@@ -55,5 +55,12 @@ describe('window targets', () => {
     const query = new URLSearchParams(targetToQuery({ view: 'sheets', path: 'C:\\a b.xlsx' }));
     expect(targetFromSearch(`?${query}`)).toEqual({ view: 'sheets', path: 'C:\\a b.xlsx' });
     expect(targetFromSearch('?view=evil')).toEqual({ view: 'home' });
+    const recovered = new URLSearchParams(
+      targetToQuery({ view: 'slides', recovered: '0f3c0d0e-1111-4222-8333-944455556666' }),
+    );
+    expect(targetFromSearch(`?${recovered}`)).toEqual({
+      view: 'slides',
+      recovered: '0f3c0d0e-1111-4222-8333-944455556666',
+    });
   });
 });
