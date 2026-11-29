@@ -211,3 +211,24 @@ describe('headers and footers', () => {
     });
   });
 });
+
+describe('table of contents in .docx', () => {
+  it('writes entries with a right-aligned dot leader to the page number', () => {
+    const fresh = docxToDoc(writeDocx({ blocks: [paragraph('x')] })).doc;
+    const toc = schema.nodes.toc!.create(null, [
+      schema.nodes.paragraph!.create({ style: 'TOC2' }, [
+        schema.text('Results'),
+        schema.text('7', [schema.marks.toc_page!.create()]),
+      ]),
+    ]);
+    const blocks = readDocx(docToDocx(fresh.type.create(fresh.attrs, [toc]), {}))
+      .blocks as DocxParagraph[];
+    expect(blocks[0]!.styleId).toBe('TOC2');
+    expect(blocks[0]!.properties?.tabs).toEqual([{ pos: 468, align: 'right', leader: 'dot' }]);
+    expect(blocks[0]!.runs.flatMap((r) => r.content)).toEqual([
+      { type: 'text', text: 'Results' },
+      { type: 'tab' },
+      { type: 'text', text: '7' },
+    ]);
+  });
+});

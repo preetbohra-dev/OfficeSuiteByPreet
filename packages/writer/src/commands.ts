@@ -453,3 +453,64 @@ export function setPaperSize(size: { width: number; height: number }): Command {
     return setPage({ pageWidth: w, pageHeight: h })(state, dispatch);
   };
 }
+
+// ---------- Table of contents ----------
+
+/** The page a document position is on, from the pagination (1-based). */
+export type PageOf = (pos: number) => number;
+
+const HEADING_LEVELS: Record<string, number> = { Heading1: 1, Heading2: 2, Heading3: 3 };
+
+/** A table of contents built from the document's headings (levels 1-3). */
+export function tableOfContents(doc: Node, pageOf: PageOf): Node {
+  const entries: Node[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type === schema.nodes.toc) return false;
+    const level = node.type === schema.nodes.paragraph ? HEADING_LEVELS[node.attrs.style] : 0;
+    if (level && node.textContent.trim()) {
+      const page = schema.text(String(pageOf(pos)), [schema.marks.toc_page!.create()]);
+      entries.push(
+        schema.nodes.paragraph!.create({ style: `TOC${level}` }, [
+          schema.text(node.textContent.trim()),
+          page,
+        ]),
+      );
+    }
+    return true;
+  });
+  if (!entries.length) {
+    entries.push(
+      schema.nodes.paragraph!.create(null, schema.text('No table of contents entries found.')),
+    );
+  }
+  return schema.nodes.toc!.create(null, entries);
+}
+
+/** Inserts a table of contents at the cursor. */
+export const insertTableOfContents =
+  (pageOf: PageOf): Command =>
+  (state, dispatch) => {
+    if (dispatch) dispatch(state.tr.replaceSelectionWith(tableOfContents(state.doc, pageOf)));
+    return true;
+  };
+
+/** Rebuilds every table of contents from the current headings and pages. */
+export const updateTableOfContents =
+  (pageOf: PageOf): Command =>
+  (state, dispatch) => {
+    const found: { pos: number; size: number }[] = [];
+    state.doc.descendants((node, pos) => {
+      if (node.type === schema.nodes.toc) found.push({ pos, size: node.nodeSize });
+      return node.type !== schema.nodes.toc;
+    });
+    if (!found.length) return false;
+    if (dispatch) {
+      const tr = state.tr;
+      // Last first, so earlier positions stay valid.
+      for (const { pos, size } of found.reverse()) {
+        tr.replaceWith(pos, pos + size, tableOfContents(state.doc, pageOf));
+      }
+      dispatch(tr);
+    }
+    return true;
+  };

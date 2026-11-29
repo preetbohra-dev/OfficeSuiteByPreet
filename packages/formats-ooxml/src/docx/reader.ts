@@ -18,6 +18,7 @@ import type {
   DocxDocument,
   DocxImage,
   DocxLineSpacing,
+  DocxTabStop,
   DocxNumbering,
   DocxParagraph,
   DocxRun,
@@ -374,6 +375,19 @@ function readParagraphProperties(pPr: XmlElement): ParagraphProperties | undefin
   if (keepNext !== undefined) props.keepNext = keepNext;
   if (keepLines !== undefined) props.keepLines = keepLines;
   if (pageBreakBefore !== undefined) props.pageBreakBefore = pageBreakBefore;
+  const tabs = findChild(pPr, W, 'tabs');
+  if (tabs) {
+    const stops = findChildren(tabs, W, 'tab').flatMap((t): DocxTabStop[] => {
+      const align = val(t);
+      const pos = twips(t, 'pos');
+      if ((align !== 'left' && align !== 'center' && align !== 'right') || pos === undefined)
+        return [];
+      return [
+        getAttributeNS(t, W, 'leader') === 'dot' ? { pos, align, leader: 'dot' } : { pos, align },
+      ];
+    });
+    if (stops.length) props.tabs = stops;
+  }
   return Object.keys(props).length ? props : undefined;
 }
 

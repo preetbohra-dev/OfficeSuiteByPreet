@@ -66,7 +66,7 @@ export function writerRibbon(
   const page = state.doc.attrs as PageAttrs;
   const landscape = page.pageWidth > page.pageHeight;
   const short = Math.min(page.pageWidth, page.pageHeight);
-  const styleItems: GalleryItem[] = PARAGRAPH_STYLES.map((s) => ({
+  const styleItems: GalleryItem[] = PARAGRAPH_STYLES.filter((s) => !s.hidden).map((s) => ({
     id: s.id,
     label: s.name,
     command: `format.style.${s.id}`,
@@ -555,6 +555,35 @@ export function writerRibbon(
                 command: 'insert.pageBreak',
                 icon: 'breaks',
                 keytip: 'B',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'references',
+        label: 'References',
+        keytip: 'S',
+        groups: [
+          {
+            id: 'toc',
+            label: 'Table of Contents',
+            controls: [
+              {
+                type: 'button',
+                id: 'toc-insert',
+                command: 'references.toc',
+                icon: 'styles',
+                size: 'large',
+                keytip: 'T',
+              },
+              {
+                type: 'button',
+                id: 'toc-update',
+                command: 'references.updateToc',
+                icon: 'readMode',
+                size: 'small',
+                keytip: 'U',
               },
             ],
           },

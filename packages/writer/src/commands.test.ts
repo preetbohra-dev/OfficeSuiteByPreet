@@ -6,6 +6,8 @@ import {
   decreaseIndent,
   fontSizeAt,
   increaseIndent,
+  insertTableOfContents,
+  updateTableOfContents,
   MAX_LIST_DEPTH,
   insertPageBreak,
   insertTable,
@@ -203,5 +205,61 @@ describe('page setup', () => {
     s = apply(s, setPaperSize(A4));
     expect(s.doc.attrs.pageWidth).toBe(A4.height);
     expect(s.doc.attrs.pageHeight).toBe(A4.width);
+  });
+});
+
+describe('table of contents', () => {
+  // Page 1 before position 20, page 2 after: enough to see page numbers come from the layout.
+  const pageOf = (pos: number) => (pos < 20 ? 1 : 2);
+  const headings = () =>
+    doc(
+      pa({ style: 'Heading1' }, 'Intro'),
+      p('Some body text here'),
+      pa({ style: 'Heading2' }, 'Details'),
+      pa({ style: 'Heading3' }, 'Deep'),
+      pa({ style: 'Heading1' }, '   '),
+    );
+  const entries = (s: EditorState) => {
+    const out: string[] = [];
+    s.doc.descendants((n) => {
+      if (n.type.name === 'toc') {
+        n.forEach((e) => out.push(`${e.attrs.style}:${e.textContent}`));
+        return false;
+      }
+      return true;
+    });
+    return out;
+  };
+
+  it('lists headings 1-3 with their pages, skipping empty ones', () => {
+    const s = apply(stateOf(headings()), insertTableOfContents(pageOf));
+    expect(entries(s)).toEqual(['TOC1:Intro1', 'TOC2:Details2', 'TOC3:Deep2']);
+  });
+
+  it('updates in place and never lists its own entries', () => {
+    let s = apply(stateOf(headings()), insertTableOfContents(pageOf));
+    // Rename the first heading (the table was inserted before it, at the cursor).
+    let headingPos = -1;
+    s.doc.descendants((n, pos) => {
+      if (headingPos < 0 && n.attrs.style === 'Heading1' && n.textContent === 'Intro')
+        headingPos = pos;
+      return n.type.name !== 'toc';
+    });
+    s = s.apply(s.tr.insertText('Overview', headingPos + 1, headingPos + 6));
+    s = apply(s, updateTableOfContents(pageOf));
+    s = apply(s, updateTableOfContents(pageOf));
+    expect(entries(s).map((e) => e.replace(/\d$/, ''))).toEqual([
+      'TOC1:Overview',
+      'TOC2:Details',
+      'TOC3:Deep',
+    ]);
+  });
+
+  it('says when there are no headings, and Update needs a table', () => {
+    const plain = stateOf(doc(p('No headings at all')));
+    expect(updateTableOfContents(pageOf)(plain)).toBe(false);
+    expect(entries(apply(plain, insertTableOfContents(pageOf)))).toEqual([
+      'Normal:No table of contents entries found.',
+    ]);
   });
 });

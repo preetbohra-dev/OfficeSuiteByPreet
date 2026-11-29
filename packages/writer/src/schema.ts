@@ -237,6 +237,14 @@ const nodes: Record<string, NodeSpec> = {
     },
   },
   paragraph,
+  // Table of contents: generated TOC1-3 paragraphs, replaced as a whole by "Update Table".
+  toc: {
+    group: 'block',
+    content: 'paragraph+',
+    isolating: true,
+    parseDOM: [{ tag: 'div.wd-toc' }],
+    toDOM: () => ['div', { class: 'wd-toc' }, 0],
+  },
   bullet_list: {
     group: 'block',
     content: 'list_item+',
@@ -337,6 +345,12 @@ const nodes: Record<string, NodeSpec> = {
 };
 
 const marks: Record<string, MarkSpec> = {
+  /** A table of contents entry's page number, right-aligned after a dotted leader. */
+  toc_page: {
+    inclusive: false,
+    parseDOM: [{ tag: 'span.wd-toc-page' }],
+    toDOM: () => ['span', { class: 'wd-toc-page' }, 0],
+  },
   link: {
     attrs: { href: {} },
     inclusive: false,

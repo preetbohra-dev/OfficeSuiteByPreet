@@ -33,7 +33,7 @@ import {
   type SaveFormat,
 } from './io';
 import { createMeasurer } from './layout/measurer';
-import { PAGE_GAP_PX, PX_PER_PT, type PageMetrics } from './layout/pagination';
+import { PAGE_GAP_PX, paginationKey, PX_PER_PT, type PageMetrics } from './layout/pagination';
 import { buildRegistry, run, type WriterCtx } from './registry';
 import { writerRibbon } from './ribbon';
 import { fillPageFields, schema, type HeaderFooter, type PageAttrs } from './schema';
@@ -207,6 +207,8 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       openFind: (mode) => setFind(mode),
       openWordCount: () => setWordCountOpen(true),
       openHeaderFooter: (focus) => setHeaderFooterOpen(focus),
+      pageOf: (pos) =>
+        1 + (paginationKey.getState(view!.state)?.breaks.filter((b) => b.pos <= pos).length ?? 0),
       openLink: () => {
         const href = view ? markAttr(view.state, schema.marks.link!, 'href') : undefined;
         setLinkUrl(typeof href === 'string' ? href : 'https://');

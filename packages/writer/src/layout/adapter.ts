@@ -214,6 +214,10 @@ export class DocumentAdapter {
             blocks.push(this.cache.table(node, indent, contentWidth - indent));
             anchors.push({ kind: 'table', anchor, contentStart: pos + 1 });
             break;
+          case 'toc':
+            // Its entries are ordinary paragraphs.
+            walk(node, pos + 1, indent, anchor);
+            break;
           case 'bullet_list':
           case 'ordered_list':
             node.forEach((item, itemOffset, itemIndex) => {

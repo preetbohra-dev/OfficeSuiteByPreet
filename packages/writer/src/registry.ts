@@ -33,6 +33,8 @@ import {
   toggleSubscript,
   toggleSuperscript,
   toggleUnderline,
+  insertTableOfContents,
+  updateTableOfContents,
 } from './commands';
 import { schema, type Alignment } from './schema';
 import { PARAGRAPH_STYLES } from './styles';
@@ -54,6 +56,8 @@ export interface WriterCtx {
   openFind(mode: 'find' | 'replace'): void;
   openWordCount(): void;
   openHeaderFooter(focus: 'header' | 'footer' | 'pageNumber'): void;
+  /** The page a document position is on (1-based). */
+  pageOf(pos: number): number;
   openLink(): void;
   pickPicture(): void;
   openTableDialog(): void;
@@ -193,7 +197,7 @@ export function buildRegistry(): CommandRegistry<WriterCtx> {
       shortcut: 'Mod+Shift+M',
       isEnabled: (ctx) => can(ctx, decreaseIndent),
     }),
-    ...PARAGRAPH_STYLES.map((style) =>
+    ...PARAGRAPH_STYLES.filter((style) => !style.hidden).map((style) =>
       pm(`format.style.${style.id}`, style.name, setParagraphStyle(style.id), {
         shortcut: style.id === 'Normal' ? 'Mod+Shift+N' : style.shortcut,
         keywords: ['style'],
@@ -219,6 +223,20 @@ export function buildRegistry(): CommandRegistry<WriterCtx> {
       shortcut: 'Mod+K',
       keywords: ['hyperlink', 'url'],
       run: (ctx) => ctx.openLink(),
+    },
+    {
+      id: 'references.toc',
+      label: 'Table of Contents',
+      keywords: ['toc', 'contents', 'headings'],
+      run: (ctx) => run(ctx, insertTableOfContents(ctx.pageOf)),
+      isEnabled: (ctx) => !!ctx.editor,
+    },
+    {
+      id: 'references.updateToc',
+      label: 'Update Table',
+      keywords: ['toc', 'refresh contents'],
+      run: (ctx) => run(ctx, updateTableOfContents(ctx.pageOf)),
+      isEnabled: (ctx) => can(ctx, updateTableOfContents(ctx.pageOf)),
     },
     {
       id: 'insert.header',
