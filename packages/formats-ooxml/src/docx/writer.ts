@@ -23,6 +23,7 @@ import type {
   ParagraphProperties,
   RunProperties,
 } from './model';
+import { headerFooterXml, type DocxHeaderFooter } from './header-footer';
 import { DEFAULT_TEXT_WIDTH_TWIPS, HIGHLIGHT_COLORS } from './shared';
 
 export interface DocxWriteInput {
@@ -30,6 +31,8 @@ export interface DocxWriteInput {
   coreProperties?: CoreProperties;
   /** Page setup; US Letter with 1" margins when omitted. */
   section?: DocxSection;
+  header?: DocxHeaderFooter;
+  footer?: DocxHeaderFooter;
 }
 
 const MAIN = '/word/document.xml';
@@ -518,6 +521,12 @@ export function createDocxPackage(input: DocxWriteInput): OpcPackage {
       ),
     ),
   );
+  // Built with el(), so no parsed namespaces: find the section by name.
+  const named = (e: XmlElement, name: string) =>
+    e.children.find((c): c is XmlElement => c.type === 'element' && c.name === name)!;
+  const sectPr = named(named(document, 'w:body'), 'w:sectPr');
+  if (input.header) setDefaultHeaderFooter(pkg, MAIN, sectPr, 'header', input.header);
+  if (input.footer) setDefaultHeaderFooter(pkg, MAIN, sectPr, 'footer', input.footer);
   pkg.writeXml(MAIN, createDocument(document));
   if (ctx.numbering.size) {
     const numbering = createDocument(numberingXml(ctx.numbering));
@@ -543,6 +552,47 @@ export interface DocxPatchInput {
   coreProperties?: CoreProperties;
   /** New page size and margins for the final section; its other settings are kept. */
   section?: DocxSection;
+  /** A new default header/footer; `null` removes it, `undefined` keeps the existing one. */
+  header?: DocxHeaderFooter | null;
+  footer?: DocxHeaderFooter | null;
+}
+
+/**
+ * Points the section's default header (or footer) at a new part holding `value`, or at
+ * nothing when `value` is null. The previous part stays in the package, unreferenced.
+ */
+function setDefaultHeaderFooter(
+  pkg: OpcPackage,
+  main: string,
+  sectPr: XmlElement,
+  kind: 'header' | 'footer',
+  value: DocxHeaderFooter | null,
+): void {
+  const reference = `${kind}Reference`;
+  sectPr.children = sectPr.children.filter(
+    (c) =>
+      !(
+        c.type === 'element' &&
+        localName(c.name) === reference &&
+        (getAttribute(c, 'w:type') ?? 'default') === 'default'
+      ),
+  );
+  if (!value) return;
+  let n = 1;
+  while (pkg.hasPart(`/word/${kind}${n}.xml`)) n++;
+  const part = `/word/${kind}${n}.xml`;
+  const root = headerFooterXml(kind === 'header' ? 'hdr' : 'ftr', value);
+  pkg.writeXml(part, createDocument(root), kind === 'header' ? CT.docxHeader : CT.docxFooter);
+  const rel = pkg.addRelationship(main, kind === 'header' ? REL.header : REL.footer, part);
+  // References come first in a sectPr, before page size and margins.
+  const firstOther = sectPr.children.findIndex(
+    (c) => c.type === 'element' && !/Reference$/.test(localName(c.name)),
+  );
+  sectPr.children.splice(
+    firstOther < 0 ? sectPr.children.length : firstOther,
+    0,
+    el(`w:${reference}`, { 'w:type': 'default', 'r:id': rel.id }),
+  );
 }
 
 // Body children the reader turns into blocks. Everything else (bookmarks, permissions…) is kept.
@@ -671,6 +721,12 @@ export function patchDocx(original: Uint8Array | OpcPackage, input: DocxPatchInp
   const sectPr = findChild(body, NS.w, 'sectPr');
   body.children = sectPr ? [...out, sectPr] : out;
   if (input.section) patchSection(body, input.section);
+  for (const kind of ['header', 'footer'] as const) {
+    if (input[kind] === undefined) continue;
+    let sectPr = findChild(body, NS.w, 'sectPr');
+    if (!sectPr) body.children.push((sectPr = el('w:sectPr')));
+    setDefaultHeaderFooter(pkg, main, sectPr, kind, input[kind]);
+  }
   for (const [prefix, uri] of [
     ['xmlns:r', NS.r],
     ['xmlns:wp', NS.wp],

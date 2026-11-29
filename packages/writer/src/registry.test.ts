@@ -25,6 +25,7 @@ function ctxFor(state: EditorState): WriterCtx & { editor: EditorLike } {
     openPalette: noop,
     openFind: noop,
     openWordCount: noop,
+    openHeaderFooter: noop,
     openLink: noop,
     pickPicture: noop,
     openTableDialog: noop,

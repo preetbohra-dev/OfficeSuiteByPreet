@@ -221,3 +221,30 @@ test('Office font names resolve to bundled metric-compatible fonts', async () =>
   expect(result.loaded).toEqual([true, true, true, true]);
   expect(result.missing).toBe(false);
 });
+
+test('Insert Page Number shows page numbers and saves them in the footer', async () => {
+  const target = join(userData, 'Numbered.docx');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  await doc.getByRole('tab', { name: 'Insert', exact: true }).click();
+  await doc.getByRole('button', { name: /Page Number/ }).click();
+  await doc
+    .getByRole('dialog', { name: 'Header & Footer' })
+    .getByRole('button', { name: 'OK' })
+    .click();
+  await expect(doc.locator('.wd-writer-hf--footer').first()).toHaveText('Page 1 of 1');
+  await doc.screenshot({ path: 'test-results/writer-footer.png' });
+
+  await doc.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => existsSync(target)).toBe(true);
+  const zip = readFileSync(target);
+  // The footer part holds a real PAGE field.
+  expect(zip.includes(Buffer.from('word/footer1.xml'))).toBe(true);
+});

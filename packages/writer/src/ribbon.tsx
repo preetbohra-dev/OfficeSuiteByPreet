@@ -433,6 +433,36 @@ export function writerRibbon(
               },
             ],
           },
+          {
+            id: 'header-footer',
+            label: 'Header & Footer',
+            controls: [
+              {
+                type: 'button',
+                id: 'ins-header',
+                command: 'insert.header',
+                icon: 'header',
+                size: 'large',
+                keytip: 'H',
+              },
+              {
+                type: 'button',
+                id: 'ins-footer',
+                command: 'insert.footer',
+                icon: 'footer',
+                size: 'large',
+                keytip: 'O',
+              },
+              {
+                type: 'button',
+                id: 'ins-page-number',
+                command: 'insert.pageNumber',
+                icon: 'pageNumber',
+                size: 'large',
+                keytip: 'NU',
+              },
+            ],
+          },
         ],
       },
       {

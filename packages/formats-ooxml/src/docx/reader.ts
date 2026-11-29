@@ -5,6 +5,7 @@ import { ANY_NS, REL } from '../namespaces';
 import type { OpcPackage } from '../opc';
 import {
   findChild,
+  findChildren,
   getAttributeNS,
   inNamespace,
   isElement,
@@ -28,6 +29,7 @@ import type {
   RunContent,
   RunProperties,
 } from './model';
+import { readHeaderFooter, type DocxHeaderFooter } from './header-footer';
 import { DEFAULT_TEXT_WIDTH_TWIPS, HIGHLIGHT_COLORS } from './shared';
 
 const W = ANY_NS.w;
@@ -507,5 +509,27 @@ export function readDocx(input: Uint8Array | OpcPackage): DocxDocument {
   const sectPr = body && findChild(body, W, 'sectPr');
   const section = sectPr && readSection(sectPr);
   if (section) doc.section = section;
+  if (sectPr) {
+    const header = readDefaultPart(sectPr, 'headerReference', ctx);
+    const footer = readDefaultPart(sectPr, 'footerReference', ctx);
+    if (header) doc.header = header;
+    if (footer) doc.footer = footer;
+  }
   return doc;
+}
+
+/** The section's default header or footer (first-page and even-page ones are kept, not read). */
+function readDefaultPart(
+  sectPr: XmlElement,
+  reference: 'headerReference' | 'footerReference',
+  ctx: ReadContext,
+): DocxHeaderFooter | undefined {
+  const ref = findChildren(sectPr, W, reference).find(
+    (r) => (getAttributeNS(r, W, 'type') ?? 'default') === 'default',
+  );
+  const id = ref && getAttributeNS(ref, R, 'id');
+  const rel = id === undefined ? undefined : ctx.pkg.getRelationship(ctx.mainPart, id);
+  if (!rel) return undefined;
+  const part = ctx.pkg.resolveTarget(ctx.mainPart, rel.target);
+  return ctx.pkg.hasPart(part) ? readHeaderFooter(ctx.pkg.readXml(part).root) : undefined;
 }

@@ -7,6 +7,7 @@ export * from './opc';
 export * from './detect';
 export * from './core-properties';
 export * from './docx/model';
+export * from './docx/header-footer';
 export * from './docx/shared';
 export * from './docx/reader';
 export * from './docx/writer';

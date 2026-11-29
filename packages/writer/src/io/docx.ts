@@ -20,7 +20,7 @@ import {
 import type { Mark, Node } from 'prosemirror-model';
 import { TableMap } from 'prosemirror-tables';
 import { isKnownStyle } from '../styles';
-import { schema, type PageAttrs, type ParagraphAttrs } from '../schema';
+import { schema, type HeaderFooter, type PageAttrs, type ParagraphAttrs } from '../schema';
 import { bytesToDataUrl, dataUrlToBytes } from './dataurl';
 
 /** ProseMirror JSON, the intermediate shape for building documents. */
@@ -44,6 +44,9 @@ export interface DocxOriginal {
    * content control share an index, so each entry lists them in document order.
    */
   fingerprints: Map<number, string[]>;
+  /** The header and footer as loaded (JSON), so an unedited one is left exactly as it was. */
+  header: string;
+  footer: string;
 }
 
 export interface LoadedDocument {
@@ -317,7 +320,12 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
   const content = convertBlocks(docx.blocks);
   const json: NodeJSON = {
     type: 'doc',
-    attrs: { ...schema.topNodeType.create().attrs, ...pageAttrs(docx.section) },
+    attrs: {
+      ...schema.topNodeType.create().attrs,
+      ...pageAttrs(docx.section),
+      header: docx.header ?? null,
+      footer: docx.footer ?? null,
+    },
     content: content.length ? content : [{ type: 'paragraph' }],
   };
   const doc = schema.nodeFromJSON(json);
@@ -325,7 +333,12 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
   return {
     doc,
     coreProperties: docx.coreProperties,
-    original: { bytes, fingerprints },
+    original: {
+      bytes,
+      fingerprints,
+      header: JSON.stringify(doc.attrs.header),
+      footer: JSON.stringify(doc.attrs.footer),
+    },
   };
 }
 
@@ -606,7 +619,21 @@ export function docToDocx(
       },
     },
   };
+  const now = (kind: 'header' | 'footer') => (doc.attrs[kind] as HeaderFooter | null) ?? null;
+  // Patching: only an edited header/footer is rewritten (undefined keeps the original part).
+  const edited = (kind: 'header' | 'footer') =>
+    JSON.stringify(now(kind)) === original![kind] ? undefined : now(kind);
   return original
-    ? patchDocx(original.bytes, { ...input, blocks })
-    : writeDocx({ ...input, blocks: plainBlocks(blocks) });
+    ? patchDocx(original.bytes, {
+        ...input,
+        blocks,
+        header: edited('header'),
+        footer: edited('footer'),
+      })
+    : writeDocx({
+        ...input,
+        blocks: plainBlocks(blocks),
+        header: now('header') ?? undefined,
+        footer: now('footer') ?? undefined,
+      });
 }
