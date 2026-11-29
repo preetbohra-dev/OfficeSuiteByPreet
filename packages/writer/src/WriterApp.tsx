@@ -21,6 +21,7 @@ import { EditorView } from 'prosemirror-view';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { mergeDocument, mergePreviewKey, parseMergeData, type MergeData } from './mailmerge';
 import { insertImage, insertTable, markAttr, setLink } from './commands';
+import { AssistantPane } from './components/AssistantPane';
 import { CommentsPane } from './components/CommentsPane';
 import { FindPanel } from './components/FindPanel';
 import { FootnotesLayer } from './components/FootnotesLayer';
@@ -89,6 +90,7 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
   const [showComments, setShowComments] = useState(true);
+  const [showAssistant, setShowAssistant] = useState(false);
   const [mergeData, setMergeData] = useState<MergeData | null>(null);
   const [previewRecord, setPreviewRecord] = useState<number | null>(null);
   const recipientsInput = useRef<HTMLInputElement>(null);
@@ -294,6 +296,9 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       showComments,
       setShowComments,
       editFootnote: setFootnoteFocus,
+      hasAssistant: !!host.assistant,
+      showAssistant,
+      setShowAssistant,
       mergeData,
       pickRecipients: () => recipientsInput.current?.click(),
       previewRecord,
@@ -309,7 +314,9 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       zoom,
       editorState,
       host.userName,
+      host.assistant,
       showComments,
+      showAssistant,
       mergeData,
       previewRecord,
     ],
@@ -537,6 +544,17 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
               </div>
             </div>
           </main>
+          {host.assistant && (
+            <AssistantPane
+              view={view}
+              open={showAssistant}
+              onClose={() => {
+                setShowAssistant(false);
+                view?.focus();
+              }}
+              assistant={(request) => hostRef.current.assistant!(request)}
+            />
+          )}
           <CommentsPane
             view={view}
             open={showComments}

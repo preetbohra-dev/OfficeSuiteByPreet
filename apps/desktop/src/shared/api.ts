@@ -6,6 +6,7 @@ import type {
   RecoveredFile,
   WindowTarget,
 } from './documents';
+import type { AiRequest, AiSettings, AiSettingsUpdate } from './ai';
 import type { NoteInfo } from './notes';
 import type { ContentMatch } from './search';
 import type { UpdateInfo } from './updates';
@@ -43,6 +44,11 @@ export interface WorkdeckApi {
   listRecovered(): Promise<RecoveredFile[]>;
   readRecovered(id: string): Promise<OpenedFile>;
   discardRecovered(id: string): Promise<RecoveredFile[]>;
+  /** Assistant settings (never the API key itself). */
+  aiSettings(): Promise<AiSettings>;
+  updateAiSettings(update: AiSettingsUpdate): Promise<AiSettings>;
+  /** Runs an assistant request with the chosen provider. */
+  askAssistant(request: AiRequest): Promise<string>;
   /** Notes in the Workdeck Notes folder, most recently changed first. */
   listNotes(): Promise<NoteInfo[]>;
   readNote(id: string): Promise<string>;
@@ -79,6 +85,9 @@ export const IPC = {
   searchContents: 'workdeck:search-contents',
   listVersions: 'workdeck:list-versions',
   listNotes: 'workdeck:list-notes',
+  aiSettings: 'workdeck:ai-settings',
+  updateAiSettings: 'workdeck:update-ai-settings',
+  askAssistant: 'workdeck:ask-assistant',
   readNote: 'workdeck:read-note',
   saveNote: 'workdeck:save-note',
   deleteNote: 'workdeck:delete-note',

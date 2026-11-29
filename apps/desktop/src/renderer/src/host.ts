@@ -1,3 +1,4 @@
+import type { AiRequest } from '../../shared/ai';
 import type { WorkdeckApi } from '../../shared/api';
 import { APPS, baseName, extensionOf, type DocumentKind } from '../../shared/documents';
 
@@ -12,6 +13,7 @@ export interface EditorHost {
   openAudienceWindow?(): Window | null;
   /** The editor's document in its native format, for autosave. */
   registerSnapshot?(snapshot: () => Uint8Array): void;
+  assistant?(request: AiRequest): Promise<string>;
   /** Saves a new file the user chooses, leaving the window's own file as it is. */
   exportFile?(data: Uint8Array, format: string, suggestedName: string): Promise<string | undefined>;
 }
@@ -20,7 +22,7 @@ type HostApi = Pick<
   WorkdeckApi,
   'platform' | 'userName' | 'showSaveDialog' | 'writeFile' | 'setTitle' | 'setDirty'
 > &
-  Partial<Pick<WorkdeckApi, 'autosave' | 'autosaveInterval'>>;
+  Partial<Pick<WorkdeckApi, 'autosave' | 'autosaveInterval' | 'askAssistant'>>;
 
 function untitledName(kind: DocumentKind, format: string): string {
   return `${APPS[kind].label}1.${format}`;
@@ -89,6 +91,7 @@ export function createHost(
       api.setDirty(dirty || unsaved);
       track(dirty || unsaved);
     },
+    ...(api.askAssistant ? { assistant: (request: AiRequest) => api.askAssistant!(request) } : {}),
     async exportFile(data, format, suggestedName) {
       const target = await api.showSaveDialog(kind, withExtension(suggestedName, format));
       if (!target) return undefined;

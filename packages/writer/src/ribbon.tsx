@@ -634,6 +634,21 @@ export function writerRibbon(
             ],
           },
           {
+            id: 'assistant',
+            label: 'Assistant',
+            icon: 'spelling',
+            controls: [
+              {
+                type: 'toggle',
+                id: 'assistant',
+                command: 'review.assistant',
+                icon: 'readMode',
+                size: 'large',
+                keytip: 'I',
+              },
+            ],
+          },
+          {
             id: 'tracking',
             label: 'Tracking',
             icon: 'trackChanges',
