@@ -107,7 +107,7 @@ export interface OpenedFile {
 
 /** What a window shows. `path` is absent for a new, unsaved document. */
 export interface WindowTarget {
-  view: 'home' | DocumentKind;
+  view: 'home' | 'notes' | DocumentKind;
   path?: string;
   /** Id of an autosaved copy left by a crash, opened instead of a file. */
   recovered?: string;
@@ -151,5 +151,5 @@ export function targetFromSearch(search: string): WindowTarget {
     if (version) return { view, version };
     return path ? { view, path } : { view };
   }
-  return { view: 'home' };
+  return { view: view === 'notes' ? 'notes' : 'home' };
 }

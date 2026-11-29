@@ -1,5 +1,13 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { unzipSync } from 'fflate';
@@ -468,6 +476,38 @@ test('mail merge fills a letter from a CSV and saves one page per recipient', as
   expect(xml).toContain('w:type="page"');
   // The window still holds the letter, not the merged file.
   await expect(doc).toHaveTitle(/Document1/);
+});
+
+test('Notes keeps Markdown notes in a folder, searchable and deletable', async () => {
+  const folder = join(userData, 'Notes');
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'Existing.md'), '# Reading list' + String.fromCharCode(10) + 'Dune');
+  app = await launchWith({ WORKDECK_NOTES_DIR: folder });
+  const home = await app.firstWindow();
+  const [notes] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: 'Notes' }).click(),
+  ]);
+  const list = notes.getByRole('listbox', { name: 'All notes' });
+  await expect(list.getByRole('option', { name: /Reading list/ })).toBeVisible();
+
+  await notes.getByRole('button', { name: 'New note' }).click();
+  const editor = notes.getByLabel('Note', { exact: true });
+  await editor.fill('Groceries' + String.fromCharCode(10) + 'milk and eggs');
+  await expect(notes.getByText('Saved')).toBeVisible();
+  await expect(list.getByRole('option', { name: /Groceries/ })).toBeVisible();
+  await expect.poll(() => readdirSync(folder).filter((f) => f.endsWith('.md')).length).toBe(2);
+  const created = readdirSync(folder).find((f) => f !== 'Existing.md' && f.endsWith('.md'))!;
+  await expect.poll(() => readFileSync(join(folder, created), 'utf8')).toContain('milk and eggs');
+
+  await notes.getByLabel('Search notes').fill('dune');
+  await expect(list.getByRole('option')).toHaveCount(1);
+  await notes.getByLabel('Search notes').fill('');
+
+  await list.getByRole('option', { name: /Groceries/ }).click();
+  await notes.getByRole('button', { name: 'Delete note' }).click();
+  await expect(list.getByRole('option', { name: /Groceries/ })).toHaveCount(0);
+  await expect.poll(() => existsSync(join(folder, created))).toBe(false);
 });
 
 test('a file passed on the command line opens and joins the recent list', async () => {

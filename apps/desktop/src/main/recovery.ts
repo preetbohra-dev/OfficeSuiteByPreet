@@ -36,7 +36,7 @@ const files = (id: string) => ({
 
 /** Gives a document window its recovery entry (a recovered window keeps the one it came from). */
 export async function track(windowId: number, target: WindowTarget): Promise<void> {
-  if (target.view === 'home') return;
+  if (target.view === 'home' || target.view === 'notes') return;
   let name = target.path ? baseName(target.path) : `${APPS[target.view].label}1`;
   if (target.recovered) name = (await meta(target.recovered))?.name ?? name;
   owners.set(windowId, { id: target.recovered ?? randomUUID(), kind: target.view, name });

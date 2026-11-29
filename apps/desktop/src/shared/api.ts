@@ -6,6 +6,7 @@ import type {
   RecoveredFile,
   WindowTarget,
 } from './documents';
+import type { NoteInfo } from './notes';
 import type { ContentMatch } from './search';
 import type { UpdateInfo } from './updates';
 
@@ -42,6 +43,13 @@ export interface WorkdeckApi {
   listRecovered(): Promise<RecoveredFile[]>;
   readRecovered(id: string): Promise<OpenedFile>;
   discardRecovered(id: string): Promise<RecoveredFile[]>;
+  /** Notes in the Workdeck Notes folder, most recently changed first. */
+  listNotes(): Promise<NoteInfo[]>;
+  readNote(id: string): Promise<string>;
+  /** Saves a note (a new one without an id) and resolves to its id. */
+  saveNote(id: string | undefined, text: string): Promise<string>;
+  /** Moves a note to the system trash. */
+  deleteNote(id: string): Promise<void>;
   /** Earlier versions of a file Workdeck saved over, newest first. */
   listVersions(path: string): Promise<FileVersion[]>;
   readVersion(id: string): Promise<OpenedFile>;
@@ -70,5 +78,9 @@ export const IPC = {
   checkForUpdate: 'workdeck:check-for-update',
   searchContents: 'workdeck:search-contents',
   listVersions: 'workdeck:list-versions',
+  listNotes: 'workdeck:list-notes',
+  readNote: 'workdeck:read-note',
+  saveNote: 'workdeck:save-note',
+  deleteNote: 'workdeck:delete-note',
   readVersion: 'workdeck:read-version',
 } as const;

@@ -68,6 +68,7 @@ export function openWindow(target: WindowTarget): BrowserWindow {
     const same =
       shown &&
       ((target.view === 'home' && shown.view === 'home') ||
+        (target.view === 'notes' && shown.view === 'notes') ||
         (target.path && shown.path && samePath(target.path, shown.path)) ||
         (target.recovered && shown.recovered === target.recovered) ||
         (target.version && shown.version === target.version));

@@ -25,6 +25,7 @@ import {
   readRecovered,
   snapshot,
 } from './recovery';
+import { deleteNote, listNotes, readNote, saveNote } from './notes';
 import { searchRecent } from './search';
 import { isVersion, listVersions, readVersion } from './versions';
 import { loadTheme, setTheme } from './theme';
@@ -94,6 +95,12 @@ function registerIpc(): void {
     isApproved(path) ? listVersions(path) : [],
   );
   ipcMain.handle(IPC.readVersion, (_e, id: string) => readVersion(id));
+  ipcMain.handle(IPC.listNotes, () => listNotes());
+  ipcMain.handle(IPC.readNote, (_e, id: string) => readNote(id));
+  ipcMain.handle(IPC.saveNote, (_e, id: string | undefined, text: unknown) =>
+    saveNote(id, typeof text === 'string' ? text : ''),
+  );
+  ipcMain.handle(IPC.deleteNote, (_e, id: string) => deleteNote(id));
   ipcMain.handle(IPC.searchContents, (_e, query: unknown) =>
     typeof query === 'string' ? searchRecent(query.slice(0, 200)) : [],
   );

@@ -33,6 +33,10 @@ const api: WorkdeckApi = {
   checkForUpdate: () => ipcRenderer.invoke(IPC.checkForUpdate),
   searchContents: (query) => ipcRenderer.invoke(IPC.searchContents, query),
   listVersions: (path) => ipcRenderer.invoke(IPC.listVersions, path),
+  listNotes: () => ipcRenderer.invoke(IPC.listNotes),
+  readNote: (id) => ipcRenderer.invoke(IPC.readNote, id),
+  saveNote: (id, text) => ipcRenderer.invoke(IPC.saveNote, id, text),
+  deleteNote: (id) => ipcRenderer.invoke(IPC.deleteNote, id),
   readVersion: (id) => ipcRenderer.invoke(IPC.readVersion, id),
   onMenuCommand: (listener) => {
     const handler = (_e: Electron.IpcRendererEvent, command: string) => listener(command);
