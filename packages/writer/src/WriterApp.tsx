@@ -20,6 +20,7 @@ import type { EditorState, Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { insertImage, insertTable, markAttr, setLink } from './commands';
+import { CommentsPane } from './components/CommentsPane';
 import { FindPanel } from './components/FindPanel';
 import { HeaderFooterDialog } from './components/HeaderFooterDialog';
 import { createEditorState } from './editor';
@@ -84,6 +85,7 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
   const [metrics, setMetrics] = useState<PageMetrics>({ pageCount: 1, currentPage: 1 });
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
+  const [showComments, setShowComments] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [backstage, setBackstage] = useState<string | null>(null);
   const [find, setFind] = useState<'find' | 'replace' | null>(null);
@@ -220,9 +222,12 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
       setSpellcheck,
       zoom,
       setZoom,
+      userName: host.userName ?? '',
+      showComments,
+      setShowComments,
     }),
     // editorState is a dependency so command-bound controls re-read their state.
-    [view, save, spellcheck, zoom, editorState],
+    [view, save, spellcheck, zoom, editorState, host.userName, showComments],
   );
 
   const currentDoc = editorState?.doc;
@@ -434,6 +439,15 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
               </div>
             </div>
           </main>
+          <CommentsPane
+            view={view}
+            open={showComments}
+            onClose={() => {
+              setShowComments(false);
+              view?.focus();
+            }}
+            revision={revision}
+          />
         </div>
         <StatusBar
           left={

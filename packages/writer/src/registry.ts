@@ -36,6 +36,7 @@ import {
   insertTableOfContents,
   updateTableOfContents,
 } from './commands';
+import { addComment, deleteAllComments, deleteComment, gotoComment } from './comments';
 import { schema, type Alignment } from './schema';
 import { PARAGRAPH_STYLES } from './styles';
 
@@ -65,6 +66,10 @@ export interface WriterCtx {
   setSpellcheck(on: boolean): void;
   zoom: number;
   setZoom(zoom: number): void;
+  /** Author name for new comments. */
+  userName: string;
+  showComments: boolean;
+  setShowComments(on: boolean): void;
 }
 
 /** Runs a ProseMirror command against the editor and gives focus back to the text. */
@@ -269,6 +274,35 @@ export function buildRegistry(): CommandRegistry<WriterCtx> {
       keywords: ['spell', 'proofing'],
       isChecked: (ctx) => ctx.spellcheck,
       run: (ctx) => ctx.setSpellcheck(!ctx.spellcheck),
+    },
+    {
+      id: 'review.newComment',
+      label: 'New Comment',
+      shortcut: 'Mod+Alt+M',
+      keywords: ['comment', 'note', 'annotate'],
+      run: (ctx) => {
+        if (run(ctx, addComment(ctx.userName))) ctx.setShowComments(true);
+      },
+      isEnabled: (ctx) => can(ctx, addComment(ctx.userName)),
+    },
+    pm('review.deleteComment', 'Delete Comment', deleteComment(), {
+      isEnabled: (ctx) => can(ctx, deleteComment()),
+    }),
+    pm('review.deleteAllComments', 'Delete All Comments in Document', deleteAllComments, {
+      isEnabled: (ctx) => can(ctx, deleteAllComments),
+    }),
+    pm('review.previousComment', 'Previous Comment', gotoComment(-1), {
+      isEnabled: (ctx) => can(ctx, gotoComment(-1)),
+    }),
+    pm('review.nextComment', 'Next Comment', gotoComment(1), {
+      isEnabled: (ctx) => can(ctx, gotoComment(1)),
+    }),
+    {
+      id: 'review.showComments',
+      label: 'Show Comments',
+      keywords: ['comments pane', 'markup'],
+      isChecked: (ctx) => ctx.showComments,
+      run: (ctx) => ctx.setShowComments(!ctx.showComments),
     },
     {
       id: 'view.zoomIn',

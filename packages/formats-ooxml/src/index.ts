@@ -8,6 +8,7 @@ export * from './detect';
 export * from './core-properties';
 export * from './docx/model';
 export * from './docx/header-footer';
+export * from './docx/comments';
 export * from './docx/shared';
 export * from './docx/reader';
 export * from './docx/writer';

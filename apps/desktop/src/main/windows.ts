@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, shell } from 'electron';
+import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { samePath, targetToQuery, type WindowTarget } from '../shared/documents';
 
@@ -10,6 +11,15 @@ export function setDirty(window: BrowserWindow, isDirty: boolean): void {
   if (isDirty) dirty.add(window.id);
   else dirty.delete(window.id);
   if (process.platform === 'darwin') window.setDocumentEdited(isDirty);
+}
+
+/** The OS account name, or empty when it cannot be read (some containers have none). */
+function userName(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return '';
+  }
 }
 
 export function targetOf(window: BrowserWindow): WindowTarget | undefined {
@@ -47,7 +57,10 @@ export function openWindow(target: WindowTarget): BrowserWindow {
       sandbox: true,
       nodeIntegration: false,
       spellcheck: true,
-      additionalArguments: [`--workdeck-version=${app.getVersion()}`],
+      additionalArguments: [
+        `--workdeck-version=${app.getVersion()}`,
+        `--workdeck-user=${userName()}`,
+      ],
     },
   });
   targets.set(window.id, target);

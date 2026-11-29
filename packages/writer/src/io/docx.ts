@@ -20,7 +20,13 @@ import {
 import type { Mark, Node } from 'prosemirror-model';
 import { TableMap } from 'prosemirror-tables';
 import { isKnownStyle } from '../styles';
-import { schema, type HeaderFooter, type PageAttrs, type ParagraphAttrs } from '../schema';
+import {
+  schema,
+  type Comment,
+  type HeaderFooter,
+  type PageAttrs,
+  type ParagraphAttrs,
+} from '../schema';
 import { bytesToDataUrl, dataUrlToBytes } from './dataurl';
 
 /** ProseMirror JSON, the intermediate shape for building documents. */
@@ -47,6 +53,8 @@ export interface DocxOriginal {
   /** The header and footer as loaded (JSON), so an unedited one is left exactly as it was. */
   header: string;
   footer: string;
+  /** Body indexes of the blocks each comment's markers or range were in. */
+  commentSources: Map<number, number[]>;
 }
 
 export interface LoadedDocument {
@@ -81,8 +89,10 @@ function fingerprint(node: Node): string {
 // docx → ProseMirror
 // ---------------------------------------------------------------------------------------------
 
-function marksFor(props: RunProperties, link: string | undefined): NodeJSON['marks'] {
+function marksFor(run: DocxRun): NodeJSON['marks'] {
+  const { properties: props, link } = run;
   const marks: NonNullable<NodeJSON['marks']> = [];
+  for (const id of run.comments ?? []) marks.push({ type: 'comment', attrs: { id } });
   if (link !== undefined) marks.push({ type: 'link', attrs: { href: link } });
   if (props.bold) marks.push({ type: 'bold' });
   if (props.italic) marks.push({ type: 'italic' });
@@ -123,7 +133,7 @@ function inlineSegments(runs: DocxRun[]): NodeJSON[][] {
     } else current.push(node);
   };
   for (const run of runs) {
-    const rawMarks = marksFor(run.properties, run.link) ?? [];
+    const rawMarks = marksFor(run) ?? [];
     const marks = rawMarks.length ? sortMarks(rawMarks) : undefined;
     const withMarks = (node: NodeJSON): NodeJSON => (marks ? { ...node, marks } : node);
     for (const c of run.content as RunContent[]) {
@@ -318,6 +328,15 @@ function pageAttrs(section: DocxSection | undefined): Partial<PageAttrs> {
 export function docxToDoc(bytes: Uint8Array): LoadedDocument {
   const docx = readDocx(bytes);
   const content = convertBlocks(docx.blocks);
+  const commentSources = new Map<number, number[]>();
+  for (const block of docx.blocks) {
+    for (const id of block.commentIds ?? []) {
+      if (block.source === undefined) continue;
+      const list = commentSources.get(id);
+      if (!list) commentSources.set(id, [block.source]);
+      else if (list.at(-1) !== block.source) list.push(block.source);
+    }
+  }
   const json: NodeJSON = {
     type: 'doc',
     attrs: {
@@ -325,6 +344,7 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
       ...pageAttrs(docx.section),
       header: docx.header ?? null,
       footer: docx.footer ?? null,
+      comments: docx.comments ?? [],
     },
     content: content.length ? content : [{ type: 'paragraph' }],
   };
@@ -338,6 +358,7 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
       fingerprints,
       header: JSON.stringify(doc.attrs.header),
       footer: JSON.stringify(doc.attrs.footer),
+      commentSources,
     },
   };
 }
@@ -346,11 +367,19 @@ export function docxToDoc(bytes: Uint8Array): LoadedDocument {
 // ProseMirror → docx
 // ---------------------------------------------------------------------------------------------
 
-function runProperties(marks: readonly Mark[]): { props: RunProperties; link?: string } {
+function runProperties(marks: readonly Mark[]): {
+  props: RunProperties;
+  link?: string;
+  comments: number[];
+} {
   const props: RunProperties = {};
   let link: string | undefined;
+  const comments: number[] = [];
   for (const mark of marks) {
     switch (mark.type.name) {
+      case 'comment':
+        comments.push(mark.attrs.id as number);
+        break;
       case 'link':
         link = mark.attrs.href as string;
         break;
@@ -394,15 +423,16 @@ function runProperties(marks: readonly Mark[]): { props: RunProperties; link?: s
       }
     }
   }
-  return link === undefined ? { props } : { props, link };
+  return link === undefined ? { props, comments } : { props, link, comments };
 }
 
 function runsOf(paragraph: Node): DocxRun[] {
   const runs: DocxRun[] = [];
   paragraph.forEach((child) => {
-    const { props, link } = runProperties(child.marks);
+    const { props, link, comments } = runProperties(child.marks);
     const run: DocxRun = { properties: props, content: [] };
     if (link !== undefined) run.link = link;
+    if (comments.length) run.comments = comments;
     if (child.isText) {
       for (const piece of child.text!.split(/(\t)/)) {
         if (piece === '\t') run.content.push({ type: 'tab' });
@@ -456,18 +486,60 @@ interface ExportState {
   keep?: Set<number>;
   /** Body indexes already written (a content control's later blocks are skipped). */
   written?: Set<number>;
+  /** The comments still anchored somewhere, to write to the comments part. */
+  comments: Comment[];
+}
+
+/** For each comment, the body index of every block its marks are in; `null` for new blocks. */
+function commentBlocks(doc: Node): Map<number, Set<number | null>> {
+  const out = new Map<number, Set<number | null>>();
+  doc.descendants((node) => {
+    if (node.type.name !== 'paragraph' && node.type.name !== 'table') return true;
+    const src = typeof node.attrs.src === 'number' ? node.attrs.src : null;
+    node.descendants((child) => {
+      for (const mark of child.marks) {
+        if (mark.type.name !== 'comment') continue;
+        const id = mark.attrs.id as number;
+        let set = out.get(id);
+        if (!set) out.set(id, (set = new Set()));
+        set.add(src);
+      }
+    });
+    return false;
+  });
+  return out;
 }
 
 function exportState(doc: Node, original: DocxOriginal | undefined): ExportState {
   const page = doc.attrs as PageAttrs;
   const textWidth = page.pageWidth - page.marginLeft - page.marginRight;
-  if (!original) return { nextNumId: 1, textWidth };
+  const marked = commentBlocks(doc);
+  const all = doc.attrs.comments as Comment[];
+  if (!original) return { nextNumId: 1, textWidth, comments: all.filter((c) => marked.has(c.id)) };
   const keep = new Set<number>();
   for (const [src, now] of fingerprintsBySource(doc)) {
     const then = original.fingerprints.get(src);
     if (then && then.length === now.length && then.every((f, i) => f === now[i])) keep.add(src);
   }
-  return { nextNumId: 1, textWidth, original, keep, written: new Set() };
+  // A comment's range markers are all kept verbatim or all regenerated, never a mix, so any
+  // edit in its range regenerates every block it touches.
+  const groups = [...new Set([...marked.keys(), ...original.commentSources.keys()])].map((id) => [
+    ...(marked.get(id) ?? []),
+    ...(original.commentSources.get(id) ?? []),
+  ]);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const group of groups) {
+      if (group.every((src) => src !== null && keep.has(src))) continue;
+      for (const src of group) if (src !== null && keep.delete(src)) changed = true;
+    }
+  }
+  const verbatim = (id: number) => {
+    const sources = original.commentSources.get(id);
+    return !!sources?.length && sources.every((src) => keep.has(src));
+  };
+  const comments = all.filter((c) => marked.has(c.id) || verbatim(c.id));
+  return { nextNumId: 1, textWidth, original, keep, written: new Set(), comments };
 }
 
 /**
@@ -633,9 +705,11 @@ export function docToDocx(
   original?: DocxOriginal,
 ): Uint8Array {
   const page = doc.attrs as PageAttrs;
-  const blocks = blocksOf(doc, exportState(doc, original));
+  const state = exportState(doc, original);
+  const blocks = blocksOf(doc, state);
   const input = {
     coreProperties,
+    comments: state.comments,
     section: {
       pageWidth: page.pageWidth,
       pageHeight: page.pageHeight,

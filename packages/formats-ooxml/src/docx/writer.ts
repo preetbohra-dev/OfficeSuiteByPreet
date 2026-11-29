@@ -23,6 +23,7 @@ import type {
   ParagraphProperties,
   RunProperties,
 } from './model';
+import { commentsRoot, commentXml, readComments, type DocxComment } from './comments';
 import { headerFooterXml, type DocxHeaderFooter } from './header-footer';
 import { DEFAULT_TEXT_WIDTH_TWIPS, HIGHLIGHT_COLORS } from './shared';
 
@@ -33,6 +34,8 @@ export interface DocxWriteInput {
   section?: DocxSection;
   header?: DocxHeaderFooter;
   footer?: DocxHeaderFooter;
+  /** Comments, anchored by the `comments` ids on runs. */
+  comments?: DocxComment[];
 }
 
 const MAIN = '/word/document.xml';
@@ -48,6 +51,8 @@ interface WriteContext {
   drawings: number;
   links: Map<string, string>;
   numbering: Map<number, Map<number, { format?: string; start?: number }>>;
+  /** Each written comment's first and last run: its range starts before one and ends after the other. */
+  commentBounds: Map<number, { first: DocxRun; last: DocxRun }>;
 }
 
 const HIGHLIGHT_BY_RGB = new Map(
@@ -172,6 +177,47 @@ function runXml(run: DocxRun, ctx: WriteContext): XmlElement {
   return el('w:r', {}, runPropertiesXml(run.properties), children);
 }
 
+/** A run with the range markers of the comments that start or end at it. */
+function withCommentMarkers(run: DocxRun, ctx: WriteContext): XmlElement[] {
+  const before: XmlElement[] = [];
+  const after: XmlElement[] = [];
+  for (const id of run.comments ?? []) {
+    const bounds = ctx.commentBounds.get(id);
+    if (bounds?.first === run) before.push(el('w:commentRangeStart', { 'w:id': id }));
+    if (bounds?.last === run) {
+      after.push(
+        el('w:commentRangeEnd', { 'w:id': id }),
+        el('w:r', {}, el('w:commentReference', { 'w:id': id })),
+      );
+    }
+  }
+  return [...before, runXml(run, ctx), ...after];
+}
+
+/** First and last run of each comment in `known`, in document order. */
+function commentBounds(
+  blocks: DocxPatchBlock[],
+  known: Set<number>,
+): WriteContext['commentBounds'] {
+  const out: WriteContext['commentBounds'] = new Map();
+  const visit = (block: DocxPatchBlock) => {
+    if (block.type === 'table') {
+      for (const row of block.rows) for (const cell of row.cells) cell.blocks.forEach(visit);
+    } else if (block.type === 'paragraph') {
+      for (const run of block.runs) {
+        for (const id of run.comments ?? []) {
+          if (!known.has(id)) continue;
+          const bounds = out.get(id);
+          if (bounds) bounds.last = run;
+          else out.set(id, { first: run, last: run });
+        }
+      }
+    }
+  };
+  blocks.forEach(visit);
+  return out;
+}
+
 /** Writes runs, wrapping consecutive runs that share a link in one `w:hyperlink`. */
 function runsXml(runs: DocxRun[], ctx: WriteContext): XmlElement[] {
   const out: XmlElement[] = [];
@@ -179,7 +225,7 @@ function runsXml(runs: DocxRun[], ctx: WriteContext): XmlElement[] {
     const link = runs[i]!.link;
     let j = i + 1;
     while (j < runs.length && runs[j]!.link === link) j++;
-    const xml = runs.slice(i, j).map((r) => runXml(r, ctx));
+    const xml = runs.slice(i, j).flatMap((r) => withCommentMarkers(r, ctx));
     if (link === undefined) out.push(...xml);
     else if (link.startsWith('#')) out.push(el('w:hyperlink', { 'w:anchor': link.slice(1) }, xml));
     else {
@@ -515,6 +561,8 @@ export function createDocxPackage(input: DocxWriteInput): OpcPackage {
   pkg.writeXml('/word/styles.xml', createDocument(stylesXml()), CT.docxStyles);
   pkg.addRelationship(MAIN, REL.styles, '/word/styles.xml');
   const ctx = newContext(pkg, MAIN);
+  const comments = input.comments ?? [];
+  ctx.commentBounds = commentBounds(input.blocks, new Set(comments.map((c) => c.id)));
   const body = input.blocks.map((b) => blockXml(b, ctx));
   const s = input.section;
   const margins = s?.margins ?? { top: 72, right: 72, bottom: 72, left: 72 };
@@ -557,6 +605,14 @@ export function createDocxPackage(input: DocxWriteInput): OpcPackage {
     pkg.writeXml('/word/numbering.xml', numbering, CT.docxNumbering);
     pkg.addRelationship(MAIN, REL.numbering, '/word/numbering.xml');
   }
+  if (comments.length) {
+    pkg.writeXml(
+      '/word/comments.xml',
+      createDocument(commentsRoot(comments.map(commentXml))),
+      CT.docxComments,
+    );
+    pkg.addRelationship(MAIN, REL.comments, '/word/comments.xml');
+  }
   addDocProps(pkg, input.coreProperties ?? {});
   return pkg;
 }
@@ -567,7 +623,16 @@ export function writeDocx(input: DocxWriteInput): Uint8Array {
 }
 
 function newContext(pkg: OpcPackage, main: string, numIdOffset = 0): WriteContext {
-  return { pkg, main, numIdOffset, images: 0, drawings: 0, links: new Map(), numbering: new Map() };
+  return {
+    pkg,
+    main,
+    numIdOffset,
+    images: 0,
+    drawings: 0,
+    links: new Map(),
+    numbering: new Map(),
+    commentBounds: new Map(),
+  };
 }
 
 export interface DocxPatchInput {
@@ -579,6 +644,12 @@ export interface DocxPatchInput {
   /** A new default header/footer; `null` removes it, `undefined` keeps the existing one. */
   header?: DocxHeaderFooter | null;
   footer?: DocxHeaderFooter | null;
+  /**
+   * The comments to keep; `undefined` keeps the comments part as it is. A comment's range must
+   * be either wholly inside `raw` blocks or wholly on regenerated runs (`DocxRun.comments`):
+   * markers of regenerated comments left between body blocks are dropped.
+   */
+  comments?: DocxComment[];
 }
 
 /**
@@ -674,6 +745,36 @@ function mergeStyles(pkg: OpcPackage, main: string): void {
   pkg.writeXml(part, doc);
 }
 
+/** Rewrites the comments part, keeping the original element of each unchanged comment. */
+function writeComments(
+  pkg: OpcPackage,
+  main: string,
+  comments: DocxComment[],
+  before: DocxComment[],
+): void {
+  const part = pkg.findRelatedPart(main, REL.comments);
+  const original = new Map<number, XmlElement>();
+  if (part) {
+    const elements = elementsNamed(pkg.readXml(part).root, 'comment');
+    // readComments skips elements without a numeric id, so match them up by id.
+    for (const e of elements) original.set(Number(getAttribute(e, 'w:id')), e);
+  }
+  const unchanged = new Map(before.map((c) => [c.id, JSON.stringify(c)]));
+  const elements = comments.map((c) =>
+    unchanged.get(c.id) === JSON.stringify(c) && original.has(c.id)
+      ? original.get(c.id)!
+      : commentXml(c),
+  );
+  if (part) {
+    const doc = pkg.readXml(part);
+    doc.root.children = elements;
+    pkg.writeXml(part, doc);
+  } else {
+    pkg.writeXml('/word/comments.xml', createDocument(commentsRoot(elements)), CT.docxComments);
+    pkg.addRelationship(main, REL.comments, '/word/comments.xml');
+  }
+}
+
 /** Updates page size and margins in the final section, keeping its other settings. */
 function patchSection(body: XmlElement, s: DocxSection): void {
   let sectPr = findChild(body, NS.w, 'sectPr');
@@ -726,10 +827,19 @@ export function patchDocx(original: Uint8Array | OpcPackage, input: DocxPatchInp
   );
   const abstracts = numbering ? elementsNamed(numbering, 'abstractNum') : [];
   const abstractBase = abstracts.length ? maxIntAttribute(abstracts, 'w:abstractNumId') + 1 : 0;
+  const commentsPart = pkg.findRelatedPart(main, REL.comments);
+  const before = commentsPart ? readComments(pkg.readXml(commentsPart).root) : [];
+  const comments = input.comments ?? before;
+  ctx.commentBounds = commentBounds(input.blocks, new Set(comments.map((c) => c.id)));
 
   const source = body.children;
+  const regenerated = (node: XmlElement) =>
+    /^commentRange(Start|End)$/.test(localName(node.name)) &&
+    ctx.commentBounds.has(Number(getAttribute(node, 'w:id')));
   const kept = source.flatMap((node, index) =>
-    node.type === 'element' && !READ_AS_BLOCKS.has(localName(node.name)) ? [{ index, node }] : [],
+    node.type === 'element' && !READ_AS_BLOCKS.has(localName(node.name)) && !regenerated(node)
+      ? [{ index, node }]
+      : [],
   );
   const out: XmlNode[] = [];
   let k = 0;
@@ -761,6 +871,8 @@ export function patchDocx(original: Uint8Array | OpcPackage, input: DocxPatchInp
 
   mergeNumbering(pkg, ctx, abstractBase);
   mergeStyles(pkg, main);
+  if (JSON.stringify(comments) !== JSON.stringify(before))
+    writeComments(pkg, main, comments, before);
   addDocProps(pkg, input.coreProperties ?? {});
   return pkg.save();
 }

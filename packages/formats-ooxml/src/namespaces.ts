@@ -61,6 +61,7 @@ export const REL = {
   numbering: R + 'numbering',
   header: R + 'header',
   footer: R + 'footer',
+  comments: R + 'comments',
   image: R + 'image',
 } as const;
 
@@ -87,6 +88,7 @@ export const CT = {
   docxNumbering: 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml',
   docxHeader: 'application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml',
   docxFooter: 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml',
+  docxComments: 'application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml',
   xlsxMain: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml',
   xlsxWorksheet: 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml',
   xlsxSharedStrings:

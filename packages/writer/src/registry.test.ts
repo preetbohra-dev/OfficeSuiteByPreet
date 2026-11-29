@@ -34,6 +34,9 @@ function ctxFor(state: EditorState): WriterCtx & { editor: EditorLike } {
     setSpellcheck: noop,
     zoom: 100,
     setZoom: noop,
+    userName: 'Ada',
+    showComments: true,
+    setShowComments: noop,
   };
 }
 

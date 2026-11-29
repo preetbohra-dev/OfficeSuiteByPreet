@@ -1,3 +1,4 @@
+import type { DocxComment } from './comments';
 import type { DocxHeaderFooter } from './header-footer';
 import type { CoreProperties } from '../core-properties';
 
@@ -42,6 +43,8 @@ export interface DocxRun {
   content: RunContent[];
   /** Hyperlink target: an external URL, or `#bookmark` for an internal anchor. */
   link?: string;
+  /** Ids of the comments whose range covers this run. */
+  comments?: number[];
 }
 
 /**
@@ -102,6 +105,8 @@ export interface DocxParagraph {
   properties?: ParagraphProperties;
   numbering?: DocxNumbering;
   runs: DocxRun[];
+  /** Body blocks only: comments with a range marker or reference in, or a range across, this block. */
+  commentIds?: number[];
 }
 
 export interface DocxTableCell {
@@ -126,6 +131,8 @@ export interface DocxTable {
    * across a Letter page's text width).
    */
   columnWidths?: number[];
+  /** As on a paragraph. */
+  commentIds?: number[];
 }
 
 export type DocxBlock = DocxParagraph | DocxTable;
@@ -157,6 +164,7 @@ export interface DocxDocument {
   /** The final section's default header and footer. */
   header?: DocxHeaderFooter;
   footer?: DocxHeaderFooter;
+  comments?: DocxComment[];
 }
 
 /** Builds a run from plain text; `\t` becomes a tab, `\n` a line break and `\f` a page break. */

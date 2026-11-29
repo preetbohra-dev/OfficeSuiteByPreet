@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
 const appDir = join(import.meta.dirname, '..');
@@ -270,4 +270,41 @@ test('References > Table of Contents lists headings with page numbers', async ()
   await expect(toc).toContainText('Quarterly Results');
   await expect(toc.locator('.wd-toc-page')).toHaveText('1');
   await doc.screenshot({ path: 'test-results/writer-toc.png' });
+});
+
+test('Review > New Comment comments on the selection under the OS user name', async () => {
+  const target = join(userData, 'Commented.docx');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const user = userInfo().username;
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  const text = doc.locator('[contenteditable="true"]').first();
+  const box = (await text.boundingBox())!;
+  await doc.mouse.click(box.x + 120, box.y + 120);
+  await doc.keyboard.type('Needs a second look');
+  await doc.keyboard.press('Shift+Home');
+  await doc.getByRole('tab', { name: 'Review', exact: true }).click();
+  await doc.getByRole('button', { name: /^New Comment/ }).click();
+  const comment = doc.getByRole('textbox', { name: `Comment by ${user}` });
+  await expect(comment).toBeFocused();
+  await doc.keyboard.type('Check the figures');
+  await expect(doc.locator('.wd-comment')).toHaveText('Needs a second look');
+  await doc.screenshot({ path: 'test-results/writer-comments.png' });
+
+  await doc.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => existsSync(target)).toBe(true);
+  expect(readFileSync(target).includes(Buffer.from('word/comments.xml'))).toBe(true);
+
+  // Delete it again from the ribbon with the cursor inside the commented text.
+  await doc.mouse.click(box.x + 140, box.y + 120);
+  await doc.getByRole('button', { name: 'Delete', exact: true }).click();
+  await doc.getByRole('menuitem', { name: /^Delete$/ }).click();
+  await expect(doc.locator('.wd-comment')).toHaveCount(0);
+  await expect(comment).toHaveCount(0);
 });

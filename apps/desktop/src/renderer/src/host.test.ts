@@ -4,6 +4,7 @@ import { createHost, keyForMenuCommand } from './host';
 function fakeApi(dialogResult?: string) {
   return {
     platform: 'windows' as const,
+    userName: 'ada',
     showSaveDialog: vi.fn(async () => dialogResult),
     writeFile: vi.fn(async () => {}),
     setTitle: vi.fn(),

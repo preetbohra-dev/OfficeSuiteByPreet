@@ -4,6 +4,8 @@ import type { DocumentKind, OpenedFile, RecentFile, WindowTarget } from './docum
 export interface WorkdeckApi {
   platform: 'mac' | 'windows' | 'linux';
   version: string;
+  /** The OS account name; the author of new comments. */
+  userName: string;
   /** Opens a new window for a new or existing document. */
   openWindow(target: WindowTarget): Promise<void>;
   /** Shows the native Open dialog; opens each picked file in its own window. */
