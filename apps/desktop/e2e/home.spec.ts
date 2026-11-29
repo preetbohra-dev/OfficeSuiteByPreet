@@ -55,11 +55,11 @@ test('a new document opens in its own window', async () => {
 });
 
 test('a file passed on the command line opens and joins the recent list', async () => {
-  const file = join(userData, 'Quarterly Report.docx');
+  const file = join(userData, 'Quarterly Report.xlsx');
   writeFileSync(file, 'not really a docx');
   app = await launch(file);
   const doc = await app.firstWindow();
-  await expect(doc.getByText(/Quarterly Report\.docx opened \(17 bytes\)/)).toBeVisible();
+  await expect(doc.getByText(/Quarterly Report\.xlsx opened \(17 bytes\)/)).toBeVisible();
 
   const [home] = await Promise.all([
     app.waitForEvent('window'),
@@ -67,7 +67,7 @@ test('a file passed on the command line opens and joins the recent list', async 
       Menu.getApplicationMenu()?.getMenuItemById('home')?.click();
     }),
   ]);
-  await expect(home.getByRole('button', { name: 'Quarterly Report.docx' })).toBeVisible();
+  await expect(home.getByRole('button', { name: 'Quarterly Report.xlsx' })).toBeVisible();
 });
 
 test('a new presentation saves as a .pptx with Ctrl+S', async () => {
@@ -89,4 +89,27 @@ test('a new presentation saves as a .pptx with Ctrl+S', async () => {
   // A .pptx is a zip package.
   expect(readFileSync(target).subarray(0, 2).toString()).toBe('PK');
   await expect(deck).toHaveTitle(/Pitch/);
+});
+
+test('a new document takes typing and saves as a .docx', async () => {
+  const target = join(userData, 'Letter.docx');
+  app = await launch();
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as never;
+  }, target);
+  const home = await app.firstWindow();
+  const [doc] = await Promise.all([
+    app.waitForEvent('window'),
+    home.getByRole('button', { name: /Blank document/ }).click(),
+  ]);
+  const page = doc.locator('[contenteditable="true"]').first();
+  await page.click();
+  await doc.keyboard.type('Dear reader, Workdeck Writer works.');
+  await expect(page).toContainText('Dear reader');
+  await doc.screenshot({ path: 'test-results/writer-window.png' });
+
+  await doc.keyboard.press('ControlOrMeta+S');
+  await expect.poll(() => existsSync(target)).toBe(true);
+  expect(readFileSync(target).subarray(0, 2).toString()).toBe('PK');
+  await expect(doc).toHaveTitle(/Letter/);
 });

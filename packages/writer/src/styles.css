@@ -50,6 +50,12 @@
 
 /* ---------- Text (ProseMirror) ---------- */
 
+/* The page itself shows focus; a host app's focus ring must not outline the text column. */
+.wd-writer-text:focus,
+.wd-writer-text:focus-visible {
+  outline: none;
+}
+
 .wd-writer-text {
   position: relative;
   box-sizing: border-box;
