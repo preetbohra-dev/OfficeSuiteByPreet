@@ -18,6 +18,10 @@
     "icon": "electron scripts/render-icon.cjs build/icon.svg build/icon.png 1024"
   },
   "devDependencies": {
+    "@fontsource/arimo": "^5.3.0",
+    "@fontsource/carlito": "^5.3.0",
+    "@fontsource/cousine": "^5.3.0",
+    "@fontsource/tinos": "^5.3.0",
     "@playwright/test": "^1.65.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

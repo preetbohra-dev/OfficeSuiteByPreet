@@ -28,6 +28,8 @@ const ALLOWED = new Set([
   'Unlicense',
   'Python-2.0',
   'CC-BY-4.0',
+  // Fonts (Carlito, Arimo, Tinos, Cousine): OFL allows bundling with any software.
+  'OFL-1.1',
 ]);
 
 // Extra licences allowed only for dev dependencies (build and test tooling that never ships
