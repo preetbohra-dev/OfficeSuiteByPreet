@@ -1,14 +1,35 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/core" },
-    { "path": "packages/formats-ooxml" },
-    { "path": "packages/formula" },
-    { "path": "packages/sheets" },
-    { "path": "packages/slides" },
-    { "path": "packages/ui" },
-    { "path": "packages/writer" },
-    { "path": "packages/writer-layout" },
-    { "path": "apps/desktop" }
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/formats-ooxml"
+    },
+    {
+      "path": "packages/fidelity"
+    },
+    {
+      "path": "packages/formula"
+    },
+    {
+      "path": "packages/sheets"
+    },
+    {
+      "path": "packages/slides"
+    },
+    {
+      "path": "packages/ui"
+    },
+    {
+      "path": "packages/writer"
+    },
+    {
+      "path": "packages/writer-layout"
+    },
+    {
+      "path": "apps/desktop"
+    }
   ]
 }

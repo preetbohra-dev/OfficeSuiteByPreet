@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./io": "./src/io/index.ts"
   },
   "dependencies": {
     "@workdeck/core": "*",

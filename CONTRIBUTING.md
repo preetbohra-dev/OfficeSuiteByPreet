@@ -24,6 +24,8 @@ the Vitest unit tests. Other useful scripts:
 | Command                            | What it does                                                      |
 | ---------------------------------- | ----------------------------------------------------------------- |
 | `npm run format`                   | Format every file with Prettier                                   |
+| `npm run corpus`                   | Open and re-save ~580 real Office files; fails if any regress     |
+| `npm run corpus:update`            | Record improvements in `fidelity-corpus/baseline.json`            |
 | `npm test`                         | Run unit tests once                                               |
 | `npm run typecheck`                | Type-check all projects (`tsc -b`)                                |
 | `npm run licenses`                 | Check every dependency's licence (see below)                      |

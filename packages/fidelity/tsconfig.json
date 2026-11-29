@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../formats-ooxml" },
+    { "path": "../sheets" },
+    { "path": "../slides" },
+    { "path": "../writer" }
+  ]
+}

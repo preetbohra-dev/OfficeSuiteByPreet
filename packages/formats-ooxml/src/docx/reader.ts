@@ -1,4 +1,5 @@
 import { readCoreProperties } from '../core-properties';
+import { OoxmlError } from '../errors';
 import { openDocument } from '../detect';
 import { ANY_NS, REL } from '../namespaces';
 import type { OpcPackage } from '../opc';
@@ -51,7 +52,12 @@ interface ReadContext {
   mainPart: string;
   styles: Map<string, StyleInfo>;
   numbering: NumberingMap;
+  /** How many tables deep the reader is. */
+  tableDepth?: number;
 }
+
+/** Word nests tables at most 63 deep; deeper files are malformed and would overflow the stack. */
+const MAX_TABLE_DEPTH = 63;
 
 const val = (el: XmlElement | undefined) => (el ? getAttributeNS(el, W, 'val') : undefined);
 
@@ -402,7 +408,11 @@ function readParagraph(p: XmlElement, ctx: ReadContext): DocxParagraph {
   return para;
 }
 
-function readTable(tbl: XmlElement, ctx: ReadContext): DocxTable {
+function readTable(tbl: XmlElement, parent: ReadContext): DocxTable {
+  const ctx = { ...parent, tableDepth: (parent.tableDepth ?? 0) + 1 };
+  if (ctx.tableDepth > MAX_TABLE_DEPTH) {
+    throw new OoxmlError('invalid-package', `Tables are nested more than ${MAX_TABLE_DEPTH} deep`);
+  }
   const table: DocxTable = { type: 'table', rows: [] };
   const grid = findChild(tbl, W, 'tblGrid');
   if (grid) {
