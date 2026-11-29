@@ -17,6 +17,8 @@ export const NS = {
   x: 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
   p: 'http://schemas.openxmlformats.org/presentationml/2006/main',
   a: 'http://schemas.openxmlformats.org/drawingml/2006/main',
+  wp: 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',
+  pic: 'http://schemas.openxmlformats.org/drawingml/2006/picture',
   extendedProperties: 'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties',
   docPropsVTypes: 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes',
 } as const;
@@ -56,6 +58,7 @@ export const REL = {
   slideLayout: R + 'slideLayout',
   slideMaster: R + 'slideMaster',
   hyperlink: R + 'hyperlink',
+  numbering: R + 'numbering',
   image: R + 'image',
 } as const;
 
@@ -79,6 +82,7 @@ export const CT = {
   theme: 'application/vnd.openxmlformats-officedocument.theme+xml',
   docxMain: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml',
   docxStyles: 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml',
+  docxNumbering: 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml',
   xlsxMain: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml',
   xlsxWorksheet: 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml',
   xlsxSharedStrings:

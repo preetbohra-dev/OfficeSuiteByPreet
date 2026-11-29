@@ -1,0 +1,382 @@
+/* Workdeck Writer. Import after @workdeck/ui/styles.css. */
+
+.wd-writer {
+  height: 100%;
+}
+
+.wd-writer-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- Pages ---------- */
+
+.wd-writer-canvas {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 24px 16px 48px;
+  background: var(--wd-bg-subtle, #e8e8e8);
+}
+.wd-writer-zoom {
+  position: relative;
+  margin: 0 auto;
+}
+.wd-writer-stack {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+.wd-writer-pages {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wd-writer-page {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 8%),
+    0 2px 6px rgb(0 0 0 / 18%);
+}
+.wd-writer-mount {
+  position: relative;
+}
+
+/* ---------- Text (ProseMirror) ---------- */
+
+.wd-writer-text {
+  position: relative;
+  box-sizing: border-box;
+  padding-top: var(--wd-page-margin-top, 96px);
+  padding-bottom: var(--wd-page-margin-bottom, 96px);
+  outline: none;
+  color: #000;
+  font-family: Calibri, Carlito, 'Segoe UI', sans-serif;
+  font-size: 11pt;
+  line-height: 1.296;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  word-wrap: break-word;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0;
+  tab-size: 48px;
+  caret-color: #000;
+}
+.wd-writer-text * {
+  box-sizing: border-box;
+}
+.wd-writer-text pre {
+  white-space: pre-wrap;
+}
+.wd-writer-text p {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.wd-writer-text ul,
+.wd-writer-text ol {
+  margin: 0;
+  padding-left: 36pt;
+}
+.wd-writer-text li {
+  position: relative;
+}
+.wd-writer-text li::marker {
+  font-size: 11pt;
+}
+.wd-writer-text sub,
+.wd-writer-text sup {
+  font-size: 65%;
+  line-height: 0;
+}
+.wd-writer-text a.wd-link {
+  color: #0563c1;
+  text-decoration: underline;
+}
+.wd-writer-text mark {
+  color: inherit;
+}
+.wd-writer-text .wd-image {
+  vertical-align: baseline;
+}
+.wd-writer-text img.ProseMirror-selectednode {
+  outline: 2px solid var(--wd-accent, #2b579a);
+}
+
+/* Page gaps: sized by the pagination plugin. */
+.wd-page-spacer {
+  display: block;
+  height: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.wd-page-spacer + p {
+  padding-top: 0 !important;
+}
+
+.wd-page-break {
+  position: relative;
+  height: 0;
+  margin: 0;
+  border-top: 1px dotted #9a9a9a;
+  user-select: none;
+}
+.wd-page-break span {
+  position: absolute;
+  top: -0.7em;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 6px;
+  font:
+    8pt 'Segoe UI',
+    sans-serif;
+  color: #808080;
+  background: #fff;
+}
+.wd-page-break.ProseMirror-selectednode {
+  border-top-color: var(--wd-accent, #2b579a);
+}
+
+/* Tables */
+.wd-writer-text table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+.wd-writer-text td,
+.wd-writer-text th {
+  position: relative;
+  vertical-align: top;
+  padding: 0 5.4pt;
+  border: 0.5pt solid #000;
+  font-weight: normal;
+  text-align: left;
+}
+.wd-writer-text .tableWrapper {
+  overflow-x: auto;
+}
+.wd-writer-text .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(43 87 154 / 18%);
+  pointer-events: none;
+}
+.wd-writer-text .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: -2px;
+  width: 4px;
+  background: var(--wd-accent, #2b579a);
+  pointer-events: none;
+}
+.wd-writer-text.resize-cursor {
+  cursor: col-resize;
+}
+
+/* Gap cursor (prosemirror-gapcursor) */
+.wd-writer-text .ProseMirror-gapcursor {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+}
+.wd-writer-text .ProseMirror-gapcursor::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  display: block;
+  width: 20px;
+  border-top: 1px solid #000;
+  animation: wd-gapcursor-blink 1.1s steps(2, start) infinite;
+}
+.wd-writer-text.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+@keyframes wd-gapcursor-blink {
+  to {
+    visibility: hidden;
+  }
+}
+.wd-writer-text .ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+
+/* Find */
+.wd-find-match {
+  background: #ffe066;
+}
+.wd-find-current {
+  background: #ff9632;
+}
+
+/* ---------- Find panel ---------- */
+
+.wd-find {
+  position: absolute;
+  top: 8px;
+  right: 24px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--wd-bg, #fff);
+  border: 1px solid var(--wd-border, #c8c8c8);
+  border-radius: 6px;
+  box-shadow: var(--wd-shadow, 0 4px 12px rgb(0 0 0 / 18%));
+}
+.wd-find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wd-find-input {
+  width: 220px;
+}
+.wd-find-count {
+  min-width: 70px;
+  font-size: 12px;
+  color: var(--wd-text-muted, #666);
+}
+.wd-find-options {
+  gap: 12px;
+  font-size: 12px;
+}
+
+/* ---------- Ribbon extras ---------- */
+
+.wd-style-preview {
+  display: block;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: left;
+}
+.wd-style-preview small {
+  font-size: 10px;
+  font-weight: normal;
+  font-style: normal;
+  color: var(--wd-text-muted, #666);
+}
+.wd-style-preview--Heading1,
+.wd-style-preview--Heading2,
+.wd-style-preview--Heading3 {
+  font-weight: bold;
+  color: #2f5496;
+}
+.wd-style-preview--Heading1 {
+  font-size: 14px;
+}
+.wd-style-preview--Title {
+  font-size: 16px;
+}
+.wd-style-preview--Quote {
+  font-style: italic;
+  color: #404040;
+}
+
+.wd-table-grid {
+  padding: 6px 8px;
+}
+.wd-table-grid-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.wd-table-grid-cells {
+  display: grid;
+  gap: 2px;
+  outline: none;
+}
+.wd-table-grid-cell {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  background: var(--wd-bg, #fff);
+  border: 1px solid var(--wd-border, #bbb);
+  cursor: pointer;
+}
+.wd-table-grid-cell.is-on {
+  background: color-mix(in srgb, var(--wd-accent, #2b579a) 25%, transparent);
+  border-color: var(--wd-accent, #2b579a);
+}
+
+/* ---------- Dialogs and File view ---------- */
+
+.wd-writer-counts {
+  width: 100%;
+  border-collapse: collapse;
+}
+.wd-writer-counts th {
+  padding: 4px 0;
+  font-weight: normal;
+  text-align: left;
+}
+.wd-writer-counts td {
+  text-align: right;
+}
+.wd-writer-hint {
+  font-size: 12px;
+  color: var(--wd-text-muted, #666);
+}
+.wd-writer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 420px;
+}
+.wd-writer-props {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 24px;
+  margin: 0;
+}
+.wd-writer-props dt {
+  color: var(--wd-text-muted, #666);
+}
+.wd-writer-props dd {
+  margin: 0;
+}
+
+/* ---------- Print: only the pages' text ---------- */
+
+@media print {
+  .wd-writer .wd-titlebar,
+  .wd-writer .wd-ribbon,
+  .wd-writer .wd-statusbar,
+  .wd-find {
+    display: none !important;
+  }
+  .wd-writer-canvas {
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  .wd-writer-zoom,
+  .wd-writer-stack {
+    position: static;
+    width: auto !important;
+    height: auto !important;
+    transform: none !important;
+  }
+  .wd-writer-page {
+    display: none;
+  }
+  .wd-writer-mount {
+    padding: 0 !important;
+  }
+  .wd-page-spacer {
+    break-before: page;
+    height: 0 !important;
+  }
+  .wd-writer-text {
+    padding-top: 0;
+    min-height: 0 !important;
+  }
+}

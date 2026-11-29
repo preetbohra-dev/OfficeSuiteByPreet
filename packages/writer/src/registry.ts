@@ -1,0 +1,269 @@
+import { CommandRegistry, type Command as AppCommand } from '@workdeck/core';
+import { selectAll } from 'prosemirror-commands';
+import { redo, redoDepth, undo, undoDepth } from 'prosemirror-history';
+import type { Command, EditorState, Transaction } from 'prosemirror-state';
+import {
+  addColumnAfter,
+  addColumnBefore,
+  addRowAfter,
+  addRowBefore,
+  deleteColumn,
+  deleteRow,
+  deleteTable,
+  isInTable,
+  mergeCells,
+  splitCell,
+} from 'prosemirror-tables';
+import {
+  alignmentAt,
+  clearFormatting,
+  decreaseIndent,
+  increaseIndent,
+  insertPageBreak,
+  isMarkActive,
+  listAround,
+  setAlignment,
+  setParagraphStyle,
+  stepFontSize,
+  styleAt,
+  toggleBold,
+  toggleItalic,
+  toggleList,
+  toggleStrike,
+  toggleSubscript,
+  toggleSuperscript,
+  toggleUnderline,
+} from './commands';
+import { schema, type Alignment } from './schema';
+import { PARAGRAPH_STYLES } from './styles';
+
+/** What commands need from the editor; an EditorView satisfies it. */
+export interface EditorLike {
+  state: EditorState;
+  dispatch(tr: Transaction): void;
+  focus(): void;
+}
+
+/** Context passed to every Writer command. */
+export interface WriterCtx {
+  editor: EditorLike | null;
+  save(saveAs: boolean): void;
+  print(): void;
+  openBackstage(page?: string): void;
+  openPalette(): void;
+  openFind(mode: 'find' | 'replace'): void;
+  openWordCount(): void;
+  openLink(): void;
+  pickPicture(): void;
+  openTableDialog(): void;
+  spellcheck: boolean;
+  setSpellcheck(on: boolean): void;
+  zoom: number;
+  setZoom(zoom: number): void;
+}
+
+/** Runs a ProseMirror command against the editor and gives focus back to the text. */
+export function run(ctx: WriterCtx, command: Command): boolean {
+  const editor = ctx.editor;
+  if (!editor) return false;
+  const ok = command(editor.state, editor.dispatch.bind(editor));
+  editor.focus();
+  return ok;
+}
+
+const can = (ctx: WriterCtx, command: Command) => !!ctx.editor && command(ctx.editor.state);
+
+function clipboard(action: 'cut' | 'copy' | 'paste'): (ctx: WriterCtx) => void {
+  return (ctx) => {
+    ctx.editor?.focus();
+    if (document.execCommand(action) || action !== 'paste') return;
+    // Browsers block execCommand('paste'); read the clipboard instead.
+    void navigator.clipboard?.readText?.().then((text) => {
+      const editor = ctx.editor;
+      if (editor && text) editor.dispatch(editor.state.tr.insertText(text).scrollIntoView());
+    });
+  };
+}
+
+export function buildRegistry(): CommandRegistry<WriterCtx> {
+  const registry = new CommandRegistry<WriterCtx>();
+  const pm = (
+    id: string,
+    label: string,
+    command: Command,
+    options: Partial<AppCommand<WriterCtx>> = {},
+  ): AppCommand<WriterCtx> => ({
+    id,
+    label,
+    run: (ctx) => run(ctx, command),
+    isEnabled: (ctx) => !!ctx.editor,
+    ...options,
+  });
+  const mark = (
+    id: string,
+    label: string,
+    command: Command,
+    type: keyof typeof schema.marks,
+    shortcut?: string,
+  ) =>
+    pm(id, label, command, {
+      shortcut,
+      isChecked: (ctx) => !!ctx.editor && isMarkActive(ctx.editor.state, schema.marks[type]!),
+    });
+  const align = (value: Alignment, label: string, shortcut: string) =>
+    pm(`format.align.${value}`, label, setAlignment(value), {
+      shortcut,
+      isChecked: (ctx) => !!ctx.editor && alignmentAt(ctx.editor.state) === value,
+    });
+  const table = (id: string, label: string, command: Command) =>
+    pm(id, label, command, { isEnabled: (ctx) => can(ctx, command), keywords: ['table'] });
+
+  const commands: AppCommand<WriterCtx>[] = [
+    { id: 'file.save', label: 'Save', shortcut: 'Mod+S', run: (ctx) => ctx.save(false) },
+    { id: 'file.saveAs', label: 'Save As', shortcut: 'F12', run: (ctx) => ctx.save(true) },
+    { id: 'file.print', label: 'Print', shortcut: 'Mod+P', run: (ctx) => ctx.print() },
+    {
+      id: 'file.exportPdf',
+      label: 'Export as PDF',
+      keywords: ['pdf', 'export'],
+      run: (ctx) => ctx.print(),
+    },
+    { id: 'app.file', label: 'File', run: (ctx) => ctx.openBackstage() },
+    {
+      id: 'file.info',
+      label: 'Document Info',
+      keywords: ['properties'],
+      run: (ctx) => ctx.openBackstage('info'),
+    },
+    {
+      id: 'app.search',
+      label: 'Search Commands',
+      shortcut: 'Alt+Q',
+      run: (ctx) => ctx.openPalette(),
+    },
+    pm('edit.undo', 'Undo', undo, {
+      shortcut: 'Mod+Z',
+      isEnabled: (ctx) => !!ctx.editor && undoDepth(ctx.editor.state) > 0,
+    }),
+    pm('edit.redo', 'Redo', redo, {
+      shortcut: 'Mod+Y',
+      isEnabled: (ctx) => !!ctx.editor && redoDepth(ctx.editor.state) > 0,
+    }),
+    // Clipboard keys stay native (no shortcut binding) so copy/paste keeps rich content.
+    { id: 'edit.cut', label: 'Cut', keywords: ['ctrl+x'], run: clipboard('cut') },
+    { id: 'edit.copy', label: 'Copy', keywords: ['ctrl+c'], run: clipboard('copy') },
+    { id: 'edit.paste', label: 'Paste', keywords: ['ctrl+v'], run: clipboard('paste') },
+    pm('edit.selectAll', 'Select All', selectAll),
+    { id: 'edit.find', label: 'Find', shortcut: 'Mod+F', run: (ctx) => ctx.openFind('find') },
+    {
+      id: 'edit.replace',
+      label: 'Replace',
+      shortcut: 'Mod+H',
+      run: (ctx) => ctx.openFind('replace'),
+    },
+    mark('format.bold', 'Bold', toggleBold, 'bold', 'Mod+B'),
+    mark('format.italic', 'Italic', toggleItalic, 'italic', 'Mod+I'),
+    mark('format.underline', 'Underline', toggleUnderline, 'underline', 'Mod+U'),
+    mark('format.strike', 'Strikethrough', toggleStrike, 'strike'),
+    mark('format.subscript', 'Subscript', toggleSubscript, 'subscript', 'Mod+='),
+    mark('format.superscript', 'Superscript', toggleSuperscript, 'superscript', 'Mod+Shift++'),
+    pm('format.grow', 'Increase Font Size', stepFontSize(1), { shortcut: 'Mod+Shift+>' }),
+    pm('format.shrink', 'Decrease Font Size', stepFontSize(-1), { shortcut: 'Mod+Shift+<' }),
+    pm('format.clear', 'Clear All Formatting', clearFormatting, {
+      shortcut: 'Mod+Space',
+      keywords: ['reset', 'plain'],
+    }),
+    align('left', 'Align Left', 'Mod+L'),
+    align('center', 'Center', 'Mod+E'),
+    align('right', 'Align Right', 'Mod+R'),
+    align('justify', 'Justify', 'Mod+J'),
+    pm('format.bullets', 'Bullets', toggleList(schema.nodes.bullet_list!), {
+      keywords: ['list'],
+      isChecked: (ctx) =>
+        !!ctx.editor && listAround(ctx.editor.state)?.node.type === schema.nodes.bullet_list,
+    }),
+    pm('format.numbering', 'Numbering', toggleList(schema.nodes.ordered_list!), {
+      keywords: ['list', 'numbered'],
+      isChecked: (ctx) =>
+        !!ctx.editor && listAround(ctx.editor.state)?.node.type === schema.nodes.ordered_list,
+    }),
+    pm('format.indent', 'Increase Indent', increaseIndent, { shortcut: 'Mod+M' }),
+    pm('format.outdent', 'Decrease Indent', decreaseIndent, {
+      shortcut: 'Mod+Shift+M',
+      isEnabled: (ctx) => can(ctx, decreaseIndent),
+    }),
+    ...PARAGRAPH_STYLES.map((style) =>
+      pm(`format.style.${style.id}`, style.name, setParagraphStyle(style.id), {
+        shortcut: style.id === 'Normal' ? 'Mod+Shift+N' : style.shortcut,
+        keywords: ['style'],
+        isChecked: (ctx) => !!ctx.editor && styleAt(ctx.editor.state) === style.id,
+      }),
+    ),
+    {
+      id: 'insert.table',
+      label: 'Insert Table…',
+      keywords: ['grid'],
+      run: (ctx) => ctx.openTableDialog(),
+    },
+    {
+      id: 'insert.picture',
+      label: 'Pictures',
+      keywords: ['image', 'photo'],
+      run: (ctx) => ctx.pickPicture(),
+    },
+    pm('insert.pageBreak', 'Page Break', insertPageBreak, { shortcut: 'Mod+Enter' }),
+    {
+      id: 'insert.link',
+      label: 'Link',
+      shortcut: 'Mod+K',
+      keywords: ['hyperlink', 'url'],
+      run: (ctx) => ctx.openLink(),
+    },
+    {
+      id: 'review.wordCount',
+      label: 'Word Count',
+      shortcut: 'Mod+Shift+G',
+      run: (ctx) => ctx.openWordCount(),
+    },
+    {
+      id: 'review.spelling',
+      label: 'Check Spelling as You Type',
+      shortcut: 'F7',
+      keywords: ['spell', 'proofing'],
+      isChecked: (ctx) => ctx.spellcheck,
+      run: (ctx) => ctx.setSpellcheck(!ctx.spellcheck),
+    },
+    {
+      id: 'view.zoomIn',
+      label: 'Zoom In',
+      run: (ctx) => ctx.setZoom(Math.min(500, ctx.zoom + 10)),
+    },
+    {
+      id: 'view.zoomOut',
+      label: 'Zoom Out',
+      run: (ctx) => ctx.setZoom(Math.max(10, ctx.zoom - 10)),
+    },
+    {
+      id: 'view.zoom100',
+      label: '100%',
+      keywords: ['zoom', 'actual size'],
+      isChecked: (ctx) => ctx.zoom === 100,
+      run: (ctx) => ctx.setZoom(100),
+    },
+    table('table.insertAbove', 'Insert Row Above', addRowBefore),
+    table('table.insertBelow', 'Insert Row Below', addRowAfter),
+    table('table.insertLeft', 'Insert Column Left', addColumnBefore),
+    table('table.insertRight', 'Insert Column Right', addColumnAfter),
+    table('table.deleteRow', 'Delete Row', deleteRow),
+    table('table.deleteColumn', 'Delete Column', deleteColumn),
+    table('table.delete', 'Delete Table', deleteTable),
+    table('table.merge', 'Merge Cells', mergeCells),
+    table('table.split', 'Split Cells', splitCell),
+  ];
+  for (const command of commands) registry.register(command);
+  return registry;
+}
+
+export function inTable(ctx: WriterCtx): boolean {
+  return !!ctx.editor && isInTable(ctx.editor.state);
+}
