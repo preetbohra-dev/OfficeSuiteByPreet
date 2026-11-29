@@ -136,7 +136,24 @@ function colorEl(color: PptxColor): XmlElement {
 
 function fillEl(fill: PptxFill | undefined): XmlElement | undefined {
   if (!fill) return undefined;
-  return fill.type === 'none' ? el('a:noFill') : el('a:solidFill', {}, colorEl(fill.color));
+  if (fill.type === 'none') return el('a:noFill');
+  if (fill.type === 'solid') return el('a:solidFill', {}, colorEl(fill.color));
+  return el(
+    'a:gradFill',
+    { rotWithShape: 1 },
+    el(
+      'a:gsLst',
+      {},
+      fill.stops.map((s) => el('a:gs', { pos: Math.round(s.pos * 100000) }, colorEl(s.color))),
+    ),
+    fill.path
+      ? el(
+          'a:path',
+          { path: fill.path },
+          el('a:fillToRect', { l: 50000, t: 50000, r: 50000, b: 50000 }),
+        )
+      : el('a:lin', { ang: Math.round((fill.angle ?? 0) * 60000), scaled: 0 }),
+  );
 }
 
 function lineEl(line: PptxLine | undefined): XmlElement | undefined {
@@ -284,6 +301,8 @@ function copyCarriedPart(
       ctx.pkg.addRelationship(name, rel.type, rel.external, { external: true, id: rel.id });
     } else if (rel.part) {
       ctx.pkg.addRelationship(name, rel.type, copyCarriedPart(ctx, rel.part), { id: rel.id });
+    } else if (rel.back && ctx.carried.has(rel.back)) {
+      ctx.pkg.addRelationship(name, rel.type, ctx.carried.get(rel.back)!, { id: rel.id });
     }
   }
   return name;
@@ -404,7 +423,9 @@ function drawingEl(ctx: SlideContext, d: PptxDrawing): XmlElement | undefined {
     }
     case 'pic': {
       const ext = IMAGE_EXT[d.image.contentType] ?? 'bin';
-      const name = `/ppt/media/image${ctx.media.next++}.${ext}`;
+      let name = `/ppt/media/image${ctx.media.next++}.${ext}`;
+      // A carried design may already use the name.
+      while (ctx.pkg.hasPart(name)) name = `/ppt/media/image${ctx.media.next++}.${ext}`;
       ctx.pkg.writePart(name, d.image.data, d.image.contentType);
       const rel = ctx.pkg.addRelationship(ctx.part, REL.image, name);
       return el(
@@ -1067,42 +1088,63 @@ export function createPptxDeckPackage(deck: PptxDeck): OpcPackage {
   const layouts = deck.layouts?.length ? deck.layouts : standardPptxLayouts(size);
   const pkg = OpcPackage.create();
   const pres = '/ppt/presentation.xml';
-  const master = '/ppt/slideMasters/slideMaster1.xml';
-  const theme = '/ppt/theme/theme1.xml';
+  let master = '/ppt/slideMasters/slideMaster1.xml';
+  let theme = '/ppt/theme/theme1.xml';
+  const media = { next: 1 };
+  const carried = new Map<string, string>();
 
-  const layoutParts = layouts.map((_, i) => `/ppt/slideLayouts/slideLayout${i + 1}.xml`);
-  const layoutRelIds = layoutParts.map(
-    (part) => pkg.addRelationship(master, REL.slideLayout, part).id,
-  );
-  pkg.addRelationship(master, REL.theme, theme);
-  pkg.writeXml(master, createDocument(masterXml(size, layoutRelIds)), CT.pptxSlideMaster);
-  layouts.forEach((layout, i) => {
-    pkg.writeXml(layoutParts[i]!, createDocument(layoutXml(layout)), CT.pptxSlideLayout);
-    pkg.addRelationship(layoutParts[i]!, REL.slideMaster, master);
-  });
-  pkg.writeXml(theme, createDocument(themeXml(deck.theme)), CT.theme);
+  let layoutParts: string[];
+  /** Layout part for a slide: its own design layout, else the first with its type. */
+  let layoutFor: (slide: PptxDeckSlide) => string;
+  if (deck.design) {
+    // The template's master, layouts and theme go in as they were.
+    const ctx: SlideContext = { pkg, part: pres, media, carried };
+    master = copyCarriedPart(ctx, deck.design.master);
+    const themeRel = deck.design.master.relationships.find((r) => r.type === REL.theme);
+    theme = (themeRel?.part && carried.get(themeRel.part.name)) ?? theme;
+    const design = deck.design.layouts.filter((l) => carried.has(l.part));
+    layoutParts = design.map((l) => carried.get(l.part)!);
+    layoutFor = (slide) =>
+      carried.get(slide.layoutPart ?? '') ??
+      carried.get((design.find((l) => l.type === slide.layoutType) ?? design[0])?.part ?? '') ??
+      layoutParts[0]!;
+  } else {
+    layoutParts = layouts.map((_, i) => `/ppt/slideLayouts/slideLayout${i + 1}.xml`);
+    const layoutRelIds = layoutParts.map(
+      (part) => pkg.addRelationship(master, REL.slideLayout, part).id,
+    );
+    pkg.addRelationship(master, REL.theme, theme);
+    pkg.writeXml(master, createDocument(masterXml(size, layoutRelIds)), CT.pptxSlideMaster);
+    layouts.forEach((layout, i) => {
+      pkg.writeXml(layoutParts[i]!, createDocument(layoutXml(layout)), CT.pptxSlideLayout);
+      pkg.addRelationship(layoutParts[i]!, REL.slideMaster, master);
+    });
+    pkg.writeXml(theme, createDocument(themeXml(deck.theme)), CT.theme);
+    layoutFor = (slide) =>
+      layoutParts[
+        Math.max(
+          0,
+          layouts.findIndex((l) => l.type === slide.layoutType),
+        )
+      ]!;
+  }
 
   const masterRel = pkg.addRelationship(pres, REL.slideMaster, master);
   const hasNotes = deck.slides.some((s) => s.notes);
   let notesMasterRelId: string | undefined;
   const notesMaster = '/ppt/notesMasters/notesMaster1.xml';
   if (hasNotes) {
-    const notesTheme = '/ppt/theme/theme2.xml';
+    let notesTheme = '/ppt/theme/theme2.xml';
+    for (let n = 3; pkg.hasPart(notesTheme); n++) notesTheme = `/ppt/theme/theme${n}.xml`;
     pkg.writeXml(notesMaster, createDocument(notesMasterXml()), PPTX_CT.notesMaster);
     pkg.writeXml(notesTheme, createDocument(themeXml(deck.theme)), CT.theme);
     pkg.addRelationship(notesMaster, REL.theme, notesTheme);
     notesMasterRelId = pkg.addRelationship(pres, PPTX_REL.notesMaster, notesMaster).id;
   }
 
-  const media = { next: 1 };
-  const carried = new Map<string, string>();
   const slideIds = deck.slides.map((slide, i) => {
     const part = `/ppt/slides/slide${i + 1}.xml`;
-    const layoutIndex = Math.max(
-      0,
-      layouts.findIndex((l) => l.type === slide.layoutType),
-    );
-    pkg.addRelationship(part, REL.slideLayout, layoutParts[layoutIndex]!);
+    pkg.addRelationship(part, REL.slideLayout, layoutFor(slide));
     const xml = slideXml({ pkg, part, media, carried }, slide);
     pkg.writeXml(part, createDocument(xml), CT.pptxSlide);
     if (slide.notes) {

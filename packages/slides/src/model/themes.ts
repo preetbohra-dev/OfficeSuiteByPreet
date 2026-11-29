@@ -141,6 +141,16 @@ const ALIASES: Record<string, ThemeColorSlot> = {
 };
 
 /** Resolves a model colour (hex or theme slot) to a CSS hex colour. */
+/** Lightens a hex colour towards white (amount 0..1 of the colour kept). */
+export function tint(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (shift: number) =>
+    Math.round(((n >> shift) & 255) * amount + 255 * (1 - amount))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${ch(16)}${ch(8)}${ch(0)}`;
+}
+
 export function resolveColor(theme: Theme, color: ColorValue | null | undefined): string {
   if (!color) return 'transparent';
   if (color.startsWith('#')) return color;

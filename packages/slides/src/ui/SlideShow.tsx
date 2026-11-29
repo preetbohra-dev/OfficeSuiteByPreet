@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { boundsOf } from '../model/geometry';
 import { getShape } from '../model/ops';
 import type { MediaStore } from '../model/store';
@@ -23,7 +24,27 @@ export interface SlideShowProps {
   presenter: boolean;
   onPresenterChange(presenter: boolean): void;
   onExit(): void;
+  /**
+   * Opens a window on a second display for the audience, or returns null when there is
+   * none. With one, this window shows the presenter view.
+   */
+  openAudience?: () => Window | null;
 }
+
+/** Gives the audience window the app's styles and a black page. */
+function prepareAudience(win: Window): void {
+  const doc = win.document;
+  doc.title = 'Slide Show';
+  for (const node of document.head.querySelectorAll<HTMLElement>('style, link[rel="stylesheet"]')) {
+    const copy = node.cloneNode(true) as HTMLElement;
+    // about:blank has no base URL of its own, so stylesheet links need absolute addresses.
+    if (node instanceof HTMLLinkElement) copy.setAttribute('href', node.href);
+    doc.head.appendChild(copy);
+  }
+  doc.body.style.cssText = 'margin:0;background:#000;overflow:hidden';
+}
+
+const sizeOf = (win: Window) => ({ w: win.innerWidth, h: win.innerHeight });
 
 function keyframes(a: Animation, slide: Slide, deck: Presentation): Keyframe[] {
   let frames: Keyframe[];
@@ -110,8 +131,8 @@ function formatTime(ms: number): string {
 }
 
 /**
- * Full-window slide show with transitions, click-through animations and a presenter view
- * (in the same window; showing it on a second display is not supported yet).
+ * Full-window slide show with transitions, click-through animations and a presenter view.
+ * With a second display the audience sees the show there and this window presents.
  */
 export function SlideShow({
   deck,
@@ -120,6 +141,7 @@ export function SlideShow({
   presenter,
   onPresenterChange,
   onExit,
+  openAudience,
 }: SlideShowProps) {
   const info = useMemo(() => showInfo(deck), [deck]);
   const [state, setState] = useState<ShowState>(() => startShow(info, from));
@@ -133,6 +155,29 @@ export function SlideShow({
   const [pausedAt, setPausedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [viewport, setViewport] = useState({ w: 1280, h: 720 });
+  const [audience, setAudience] = useState<Window | null>(null);
+  const [audienceSize, setAudienceSize] = useState({ w: 1280, h: 720 });
+  const exitRef = useRef(onExit);
+  exitRef.current = onExit;
+
+  // The audience window lives as long as the show; closing it ends the show.
+  useEffect(() => {
+    const win = openAudience?.() ?? null;
+    if (!win) return;
+    prepareAudience(win);
+    setAudience(win);
+    const measure = () => setAudienceSize(sizeOf(win));
+    measure();
+    const gone = () => exitRef.current();
+    win.addEventListener('resize', measure);
+    win.addEventListener('pagehide', gone);
+    return () => {
+      win.removeEventListener('pagehide', gone);
+      win.removeEventListener('resize', measure);
+      win.close();
+      setAudience(null);
+    };
+  }, [openAudience]);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -186,12 +231,16 @@ export function SlideShow({
       e.preventDefault();
       e.stopPropagation();
       if (action === 'exit') onExit();
-      else if (action === 'presenter') onPresenterChange(!presenter);
-      else go(action);
+      else if (action === 'presenter') {
+        if (!audience) onPresenterChange(!presenter);
+      } else go(action);
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [go, onExit, onPresenterChange, presenter]);
+    const windows = audience ? [window, audience] : [window];
+    for (const w of windows) w.addEventListener('keydown', onKey, true);
+    return () => {
+      for (const w of windows) w.removeEventListener('keydown', onKey, true);
+    };
+  }, [go, onExit, onPresenterChange, presenter, audience]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 500);
@@ -274,20 +323,24 @@ export function SlideShow({
   }, [state.slide, state.step, state.ended, state.move]);
 
   const aspect = deck.size.width / deck.size.height;
-  const area = presenter
+  const presenting = presenter || !!audience;
+  const area = presenting
     ? { w: viewport.w * 0.62, h: viewport.h * 0.7 }
     : { w: viewport.w, h: viewport.h };
-  const stageW = Math.min(area.w, area.h * aspect);
-  const stageH = stageW / aspect;
+  const fit = (a: { w: number; h: number }) => {
+    const w = Math.min(a.w, a.h * aspect);
+    return { w, h: w / aspect };
+  };
   const visibleCount = info.hidden.filter((h) => !h).length;
   const position = info.hidden.slice(0, state.slide + 1).filter((h) => !h).length;
   const nextIndex = info.hidden.findIndex((h, i) => i > state.slide && !h);
   const elapsed = (pausedAt ?? now) - startedAt;
 
-  const stage = (
+  /** The live stage plays transitions and animations; a mirror shows the same slide still. */
+  const stageEl = ({ w, h }: { w: number; h: number }, live: boolean) => (
     <div
       className="wd-sl-show-stage"
-      style={{ width: stageW, height: stageH }}
+      style={{ width: w, height: h }}
       onClick={() => go({ type: 'next' })}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -295,7 +348,7 @@ export function SlideShow({
       }}
       onWheel={(e) => go({ type: e.deltaY > 0 ? 'next' : 'prev' })}
     >
-      {previous !== null && deck.slides[previous] && (
+      {live && previous !== null && deck.slides[previous] && (
         <div className="wd-sl-show-layer" ref={previousRef}>
           <SlideView
             slide={deck.slides[previous]!}
@@ -309,7 +362,11 @@ export function SlideShow({
         <div className="wd-sl-show-end">End of slide show, click to exit.</div>
       ) : (
         slide && (
-          <div className="wd-sl-show-layer" ref={currentRef} key={`slide-${state.slide}`}>
+          <div
+            className="wd-sl-show-layer"
+            ref={live ? currentRef : undefined}
+            key={`slide-${state.slide}`}
+          >
             <SlideView
               slide={slide}
               deck={deck}
@@ -323,17 +380,25 @@ export function SlideShow({
       {state.blank && <div className={`wd-sl-show-blank wd-sl-show-blank--${state.blank}`} />}
     </div>
   );
+  const stage = stageEl(fit(area), !audience);
 
   return (
     <div
       ref={rootRef}
-      className={presenter ? 'wd-sl-show wd-sl-show--presenter' : 'wd-sl-show'}
+      className={presenting ? 'wd-sl-show wd-sl-show--presenter' : 'wd-sl-show'}
       role="dialog"
       aria-modal="true"
       aria-label="Slide show"
       tabIndex={-1}
     >
-      {presenter ? (
+      {audience &&
+        createPortal(
+          <div className="wd-sl-show" aria-label="Slide show audience view">
+            {stageEl(fit(audienceSize), true)}
+          </div>,
+          audience.document.body,
+        )}
+      {presenting ? (
         <div className="wd-sl-presenter">
           <header className="wd-sl-presenter-bar">
             <span className="wd-sl-presenter-timer" aria-label="Elapsed time">
@@ -361,9 +426,11 @@ export function SlideShow({
               Reset
             </button>
             <span className="wd-sl-presenter-spacer" />
-            <button type="button" onClick={() => onPresenterChange(false)}>
-              Audience view
-            </button>
+            {!audience && (
+              <button type="button" onClick={() => onPresenterChange(false)}>
+                Audience view
+              </button>
+            )}
             <button type="button" onClick={onExit}>
               End Show
             </button>

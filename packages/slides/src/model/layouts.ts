@@ -1,20 +1,37 @@
 import type {
   AutoShape,
+  DesignLayout,
   LayoutId,
+  LayoutPlaceholder,
+  Presentation,
+  Slide,
   ParagraphAlign,
-  PlaceholderRef,
   PlaceholderRole,
   SlideSize,
   VerticalAnchor,
 } from './types';
 
-export interface PlaceholderSpec extends PlaceholderRef {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  prompt: string;
-  name: string;
+export type PlaceholderSpec = LayoutPlaceholder;
+
+/** The design layout a slide is drawn on, if the presentation has a design. */
+export function designLayout(
+  deck: Presentation,
+  slide: Pick<Slide, 'design'>,
+): DesignLayout | undefined {
+  return slide.design ? deck.design?.layouts.find((l) => l.id === slide.design) : undefined;
+}
+
+/** The design's first layout standing in for a built-in one. */
+export function designLayoutFor(deck: Presentation, layout: LayoutId): DesignLayout | undefined {
+  return deck.design?.layouts.find((l) => l.layout === layout);
+}
+
+/** Placeholder boxes for a slide: its design layout's, else the built-in layout's. */
+export function placeholdersFor(
+  deck: Presentation,
+  slide: Pick<Slide, 'layout' | 'design'>,
+): PlaceholderSpec[] {
+  return designLayout(deck, slide)?.placeholders ?? layoutPlaceholders(slide.layout, deck.size);
 }
 
 export interface LayoutInfo {

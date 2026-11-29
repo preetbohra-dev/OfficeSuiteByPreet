@@ -1,9 +1,18 @@
 import { memo, useId, type CSSProperties, type ReactNode } from 'react';
 import type { MediaStore } from '../model/store';
-import { resolveColor } from '../model/themes';
-import type { AutoShape, Presentation, Shape, Slide, TableShape, Theme } from '../model/types';
+import { resolveColor, tint } from '../model/themes';
+import type {
+  AutoShape,
+  ColorValue,
+  Fill,
+  Presentation,
+  Shape,
+  Slide,
+  TableShape,
+  Theme,
+} from '../model/types';
 import { isTextEmpty } from '../model/ops';
-import { layoutPlaceholders } from '../model/layouts';
+import { designLayout, placeholdersFor } from '../model/layouts';
 import { geometryPath, isLinear } from './paths';
 import { textBodyHtml, textContainerStyle, type TextRenderContext } from './textHtml';
 
@@ -71,16 +80,16 @@ function tableBlock(theme: Theme, table: TableShape): ReactNode {
             <tr key={r} style={{ height: row.height }}>
               {row.cells.map((cell, c) => {
                 const header = r === 0;
-                const background =
-                  cell.fill?.type === 'solid'
-                    ? resolveColor(theme, cell.fill.color)
-                    : cell.fill?.type === 'none'
-                      ? 'transparent'
-                      : header
-                        ? accent
-                        : r % 2
-                          ? mix(accent, 0.18)
-                          : mix(accent, 0.32);
+                const cellColor = cell.fill && solidOf(cell.fill);
+                const background = cellColor
+                  ? resolveColor(theme, cellColor)
+                  : cell.fill?.type === 'none'
+                    ? 'transparent'
+                    : header
+                      ? accent
+                      : r % 2
+                        ? tint(accent, 0.18)
+                        : tint(accent, 0.32);
                 const ctx: TextRenderContext = { theme, shape: null };
                 return (
                   <td
@@ -104,14 +113,48 @@ function tableBlock(theme: Theme, table: TableShape): ReactNode {
   );
 }
 
-/** Lightens a hex colour towards white (amount 0..1 of the colour kept). */
-function mix(hex: string, amount: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = (shift: number) =>
-    Math.round(((n >> shift) & 255) * amount + 255 * (1 - amount))
-      .toString(16)
-      .padStart(2, '0');
-  return `#${ch(16)}${ch(8)}${ch(0)}`;
+/** An SVG paint for a fill: a colour, or `url(#id)` with the gradient to put in `<defs>`. */
+export function paint(
+  theme: Theme,
+  fill: Fill | ColorValue,
+  id: string,
+): { value: string; def?: ReactNode } {
+  if (typeof fill === 'string') return { value: resolveColor(theme, fill) };
+  if (fill.type === 'none') return { value: 'none' };
+  if (fill.type === 'solid') return { value: resolveColor(theme, fill.color) };
+  const stops = fill.stops.map((s, i) => (
+    <stop key={i} offset={s.position} stopColor={resolveColor(theme, s.color)} />
+  ));
+  if (fill.radial) {
+    return {
+      value: `url(#${id})`,
+      def: (
+        <radialGradient id={id} cx="50%" cy="50%" r="71%">
+          {stops}
+        </radialGradient>
+      ),
+    };
+  }
+  const a = (fill.angle * Math.PI) / 180;
+  const dx = Math.round(Math.cos(a) * 5000) / 10000;
+  const dy = Math.round(Math.sin(a) * 5000) / 10000;
+  return {
+    value: `url(#${id})`,
+    def: (
+      <linearGradient id={id} x1={0.5 - dx} y1={0.5 - dy} x2={0.5 + dx} y2={0.5 + dy}>
+        {stops}
+      </linearGradient>
+    ),
+  };
+}
+
+/** Solid colour standing in for a fill where gradients are not drawn (table cells). */
+function solidOf(fill: Fill): ColorValue | undefined {
+  return fill.type === 'solid'
+    ? fill.color
+    : fill.type === 'gradient'
+      ? fill.stops[0]?.color
+      : undefined;
 }
 
 interface ShapeProps {
@@ -213,13 +256,15 @@ function ShapeView({
       );
     case 'shape': {
       const linear = isLinear(shape.geometry);
-      const fill =
-        linear || shape.fill.type === 'none' ? 'none' : resolveColor(theme, shape.fill.color);
+      const painted = linear
+        ? { value: 'none' }
+        : paint(theme, shape.fill, `${markerId}-${shape.id}-f`);
+      const fill = painted.value;
       const stroke = shape.outline.color ? resolveColor(theme, shape.outline.color) : 'none';
       const d = geometryPath(shape.geometry, shape.w, shape.h, shape.adjust);
       const promptSpec =
         prompts && shape.placeholder
-          ? layoutPlaceholders(slide.layout, deck.size).find(
+          ? placeholdersFor(deck, slide).find(
               (p) => p.role === shape.placeholder!.role && p.idx === shape.placeholder!.idx,
             )
           : undefined;
@@ -228,6 +273,7 @@ function ShapeView({
       const drawPath = fill !== 'none' || stroke !== 'none';
       return (
         <g {...common}>
+          {painted.def && <defs>{painted.def}</defs>}
           <g transform={flip}>
             {drawPath && (
               <path
@@ -301,6 +347,12 @@ export const SlideView = memo(function SlideView({
 }: SlideViewProps) {
   const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const { width, height } = deck.size;
+  const design = designLayout(deck, slide);
+  const background = paint(
+    deck.theme,
+    slide.background ?? design?.background ?? 'bg1',
+    `${markerId}-bg`,
+  );
   return (
     <svg
       className={className ? `wd-sl-slide ${className}` : 'wd-sl-slide'}
@@ -310,11 +362,23 @@ export const SlideView = memo(function SlideView({
       role="img"
       aria-label={label}
     >
-      <rect
-        width={width}
-        height={height}
-        fill={resolveColor(deck.theme, slide.background ?? 'bg1')}
-      />
+      {background.def && <defs>{background.def}</defs>}
+      <rect width={width} height={height} fill={background.value} />
+      {design && (
+        <g className="wd-sl-design" pointerEvents="none">
+          {design.shapes.map((shape) => (
+            <ShapeView
+              key={shape.id}
+              shape={shape}
+              deck={deck}
+              slide={slide}
+              media={media}
+              prompts={false}
+              markerId={markerId}
+            />
+          ))}
+        </g>
+      )}
       {slide.shapes.map((shape) => (
         // Wrapper without a transform attribute, so the slide show can animate it with CSS.
         <g key={shape.id} data-anim={shape.id}>

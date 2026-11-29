@@ -7,6 +7,8 @@ import {
   type PptxColor,
   type PptxDeck,
   type PptxDeckSlide,
+  type PptxDesign,
+  type PptxDesignLayout,
   type PptxDrawing,
   type PptxFill,
   type PptxLayoutDefinition,
@@ -26,7 +28,11 @@ import type {
   AnimationEffect,
   AutoShape,
   ColorValue,
+  Design,
+  DesignLayout,
   Fill,
+  GradientFill,
+  LayoutPlaceholder,
   LayoutId,
   Paragraph,
   PlaceholderRole,
@@ -52,7 +58,70 @@ function color(c: PptxColor): ColorValue {
 }
 
 function fill(f: PptxFill | undefined): Fill {
-  return f?.type === 'solid' ? { type: 'solid', color: color(f.color) } : { type: 'none' };
+  if (f?.type === 'solid') return { type: 'solid', color: color(f.color) };
+  if (f?.type === 'gradient') {
+    const g: GradientFill = {
+      type: 'gradient',
+      stops: f.stops.map((s) => ({ position: s.pos, color: color(s.color) })),
+      angle: f.angle ?? 0,
+    };
+    // shortcut: rectangle and shape-path gradients are drawn as radial ones.
+    if (f.path) g.radial = true;
+    return g;
+  }
+  return { type: 'none' };
+}
+
+/** Placeholder boxes of a design layout, named and prompted like the built-in ones. */
+function designPlaceholders(placeholders: PptxDesignLayout['placeholders']): LayoutPlaceholder[] {
+  let content = 0;
+  return placeholders.flatMap((p) => {
+    const role = ROLES[p.type];
+    if (!role) return [];
+    const title = role === 'title' || role === 'ctrTitle';
+    const name = title
+      ? 'Title'
+      : role === 'subTitle'
+        ? 'Subtitle'
+        : `Content Placeholder ${++content}`;
+    const spec: LayoutPlaceholder = {
+      role,
+      name,
+      prompt: title ? 'Click to add title' : 'Click to add text',
+      x: pt(p.xfrm.x),
+      y: pt(p.xfrm.y),
+      w: pt(p.xfrm.cx),
+      h: pt(p.xfrm.cy),
+    };
+    if (p.idx !== undefined) spec.idx = p.idx;
+    return [spec];
+  });
+}
+
+/** No background, or the theme's own background colour. */
+function plainBackground(f: PptxFill | undefined): boolean {
+  return (
+    !f || (f.type === 'solid' && 'scheme' in f.color && ['bg1', 'lt1'].includes(f.color.scheme))
+  );
+}
+
+function importDesign(design: PptxDesign, media: MediaStore, size: SlideSize): Design {
+  return {
+    payloadId: media.addPayload(design),
+    layouts: design.layouts.map((l) => {
+      const layout = layoutFromPptxType(l.type);
+      const ctx: ImportContext = { media, size, layout, ids: new Map() };
+      const out: DesignLayout = {
+        id: l.part,
+        name: l.name,
+        layout,
+        shapes: l.drawings.map((d) => importDrawing(ctx, d)),
+        placeholders: designPlaceholders(l.placeholders),
+      };
+      if (l.background) out.background = fill(l.background);
+      return out;
+    }),
+  };
 }
 
 const ALIGN = { l: 'left', ctr: 'center', r: 'right', just: 'justify' } as const;
@@ -258,6 +327,13 @@ function importTheme(theme: PptxTheme): Theme {
 /** Converts a formats-ooxml deck to the Slides model, registering images in `media`. */
 export function deckToPresentation(deck: PptxDeck, media: MediaStore): Presentation {
   const size = { width: pt(deck.slideSize.cx), height: pt(deck.slideSize.cy) };
+  // A design that draws nothing (like Workdeck's own) adds nothing over the built-in layouts.
+  // shortcut: such a template's text styles are then not kept either.
+  const design = deck.design?.layouts.some(
+    (l) => l.drawings.length || !plainBackground(l.background),
+  )
+    ? importDesign(deck.design, media, size)
+    : undefined;
   const presentation: Presentation = {
     size,
     theme: importTheme(deck.theme),
@@ -293,12 +369,15 @@ export function deckToPresentation(deck: PptxDeck, media: MediaStore): Presentat
       };
       if (s.hidden) slide.hidden = true;
       if (s.background?.type === 'solid') slide.background = color(s.background.color);
+      if (s.background?.type === 'gradient') slide.background = fill(s.background) as GradientFill;
+      if (design?.layouts.some((l) => l.id === s.layoutPart)) slide.design = s.layoutPart!;
       const transition = importTransition(s.transition);
       if (transition) slide.transition = transition;
       return slide;
     }),
   };
   if (deck.coreProperties?.title) presentation.title = deck.coreProperties.title;
+  if (design) presentation.design = design;
   return presentation;
 }
 
@@ -315,7 +394,14 @@ function pColor(c: ColorValue): PptxColor {
 }
 
 function pFill(f: Fill): PptxFill {
-  return f.type === 'solid' ? { type: 'solid', color: pColor(f.color) } : { type: 'none' };
+  if (f.type === 'solid') return { type: 'solid', color: pColor(f.color) };
+  if (f.type === 'gradient') {
+    const stops = f.stops.map((s) => ({ pos: s.position, color: pColor(s.color) }));
+    return f.radial
+      ? { type: 'gradient', stops, path: 'circle' }
+      : { type: 'gradient', stops, angle: f.angle };
+  }
+  return { type: 'none' };
 }
 
 const P_ALIGN = { left: 'l', center: 'ctr', right: 'r', justify: 'just' } as const;
@@ -472,10 +558,12 @@ export function presentationToDeck(p: Presentation, media: MediaStore): PptxDeck
     majorFont: p.theme.majorFont,
     minorFont: p.theme.minorFont,
   };
+  const design = p.design && media.payload<PptxDesign>(p.design.payloadId);
   return {
     slideSize: { cx: ptToEmu(p.size.width), cy: ptToEmu(p.size.height) },
     theme,
     layouts: exportLayouts(p.size),
+    ...(design ? { design } : {}),
     coreProperties: p.title ? { title: p.title } : {},
     slides: p.slides.map((slide) => {
       const ctx: ExportContext = { media, next: 2, ids: new Map() };
@@ -483,8 +571,14 @@ export function presentationToDeck(p: Presentation, media: MediaStore): PptxDeck
         .map((s) => exportShape(ctx, s))
         .filter((d): d is PptxDrawing => !!d);
       const out: PptxDeckSlide = { layoutType: layoutInfo(slide.layout).pptxType, drawings };
+      if (design && slide.design) out.layoutPart = slide.design;
       if (slide.hidden) out.hidden = true;
-      if (slide.background) out.background = { type: 'solid', color: pColor(slide.background) };
+      if (slide.background) {
+        out.background =
+          typeof slide.background === 'string'
+            ? { type: 'solid', color: pColor(slide.background) }
+            : pFill(slide.background);
+      }
       if (slide.notes) out.notes = slide.notes;
       const transition = exportTransition(slide.transition);
       if (transition) out.transition = transition;

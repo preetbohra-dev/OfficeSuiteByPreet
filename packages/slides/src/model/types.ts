@@ -65,7 +65,17 @@ export interface TextBody {
   anchor?: VerticalAnchor;
 }
 
-export type Fill = { type: 'none' } | { type: 'solid'; color: ColorValue };
+export interface GradientFill {
+  type: 'gradient';
+  /** Colour stops, `position` 0 to 1. */
+  stops: { position: number; color: ColorValue }[];
+  /** Clockwise degrees; 0 runs left to right, 90 top to bottom. */
+  angle: number;
+  /** Spreads from the centre instead of along `angle`. */
+  radial?: boolean;
+}
+
+export type Fill = { type: 'none' } | { type: 'solid'; color: ColorValue } | GradientFill;
 
 export interface Outline {
   /** `null` = no outline. */
@@ -188,8 +198,10 @@ export interface Slide {
   layout: LayoutId;
   shapes: Shape[];
   notes: string;
-  /** Solid background colour; absent = the theme background (`bg1`). */
-  background?: ColorValue;
+  /** Background colour or gradient; absent = the layout's, else the theme background (`bg1`). */
+  background?: ColorValue | GradientFill;
+  /** Id of the `DesignLayout` the slide uses, when the presentation has a design. */
+  design?: string;
   hidden?: boolean;
   transition?: Transition;
   animations: Animation[];
@@ -200,11 +212,41 @@ export interface SlideSize {
   height: number;
 }
 
+/** A placeholder box of a layout. */
+export interface LayoutPlaceholder extends PlaceholderRef {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  prompt: string;
+  name: string;
+}
+
+/** A layout of a template's design: what is drawn behind slides using it, and where text goes. */
+export interface DesignLayout {
+  id: string;
+  name: string;
+  /** The closest built-in layout, used to pick this one for New Slide and Layout. */
+  layout: LayoutId;
+  background?: Fill;
+  /** Logos, bars and pictures from the master and layout; not selectable on slides. */
+  shapes: Shape[];
+  placeholders: LayoutPlaceholder[];
+}
+
+/** A template's slide master and layouts, read from a file and saved back as they were. */
+export interface Design {
+  /** Media store payload holding the file's master parts. */
+  payloadId: string;
+  layouts: DesignLayout[];
+}
+
 export interface Presentation {
   size: SlideSize;
   theme: Theme;
   slides: Slide[];
   title?: string;
+  design?: Design;
 }
 
 export const SLIDE_16_9: SlideSize = { width: 960, height: 540 };

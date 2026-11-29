@@ -22,6 +22,8 @@ import {
   type PptxColor,
   type PptxDeck,
   type PptxDeckSlide,
+  type PptxDesign,
+  type PptxDesignLayout,
   type PptxDrawing,
   type PptxFill,
   type PptxLayoutDefinition,
@@ -84,7 +86,26 @@ function readColor(parent: XmlElement | undefined): PptxColor | undefined {
   return undefined;
 }
 
-/** First fill child of an element (noFill, solidFill; gradients approximate to their first stop). */
+function readGradient(grad: XmlElement): PptxFill | undefined {
+  const list = findChild(grad, A, 'gsLst');
+  const stops = (list ? childElements(list) : [])
+    .filter((gs) => isElement(gs, A, 'gs'))
+    .flatMap((gs) => {
+      const color = readColor(gs);
+      return color ? [{ pos: Number(getAttribute(gs, 'pos') ?? 0) / 100000, color }] : [];
+    })
+    .sort((a, b) => a.pos - b.pos);
+  if (!stops.length) return undefined;
+  const fill: Extract<PptxFill, { type: 'gradient' }> = { type: 'gradient', stops };
+  const lin = findChild(grad, A, 'lin');
+  const path = findChild(grad, A, 'path');
+  const kind = path && getAttribute(path, 'path');
+  if (kind === 'circle' || kind === 'rect' || kind === 'shape') fill.path = kind;
+  else fill.angle = Number((lin && getAttribute(lin, 'ang')) ?? 0) / 60000;
+  return fill;
+}
+
+/** First fill child of an element (noFill, solidFill, gradFill). */
 function readFill(parent: XmlElement | undefined): PptxFill | undefined {
   if (!parent) return undefined;
   for (const c of childElements(parent)) {
@@ -94,10 +115,8 @@ function readFill(parent: XmlElement | undefined): PptxFill | undefined {
       return color ? { type: 'solid', color } : { type: 'none' };
     }
     if (isElement(c, A, 'gradFill')) {
-      const list = findChild(c, A, 'gsLst');
-      const stop = list && findChild(list, A, 'gs');
-      const color = readColor(stop);
-      if (color) return { type: 'solid', color };
+      const fill = readGradient(c);
+      if (fill) return fill;
     }
   }
   return undefined;
@@ -265,23 +284,32 @@ interface SlideReadContext {
   namespaces: { name: string; value: string }[];
 }
 
+/**
+ * Copies the parts behind relationships (and theirs, recursively). `structural` also follows
+ * layout and master links, for carrying a whole design; links back up the tree become `back`.
+ */
 function carryRelationships(
   pkg: OpcPackage,
   source: string,
   ids: Iterable<string>,
   chain: Set<string>,
+  structural = false,
 ): PptxCarriedRelationship[] {
   const out: PptxCarriedRelationship[] = [];
   const rels = pkg.getRelationships(source);
   for (const id of ids) {
     const rel = rels.find((r) => r.id === id);
     if (!rel) continue;
-    if (STRUCTURAL_RELS.some((t) => rel.type.endsWith('/' + t))) continue;
+    if (!structural && STRUCTURAL_RELS.some((t) => rel.type.endsWith('/' + t))) continue;
     if (rel.targetMode === 'External') {
       out.push({ id, type: rel.type, external: rel.target });
       continue;
     }
     const target = rel.targetPart;
+    if (structural && target && chain.has(target)) {
+      out.push({ id, type: rel.type, back: target });
+      continue;
+    }
     if (!target || !pkg.hasPart(target) || chain.has(target)) continue;
     const nested = new Set(chain).add(target);
     out.push({
@@ -296,6 +324,7 @@ function carryRelationships(
           target,
           pkg.getRelationships(target).map((r) => r.id),
           nested,
+          structural,
         ),
       },
     });
@@ -657,6 +686,116 @@ function readNotes(pkg: OpcPackage, slidePart: string): string | undefined {
   return undefined;
 }
 
+/** A background: its fill, or a picture drawing covering the slide for picture fills. */
+function readBackground(
+  pkg: OpcPackage,
+  part: string,
+  root: XmlElement,
+  size: { cx: number; cy: number },
+): { fill?: PptxFill; picture?: PptxDrawing } | undefined {
+  const cSld = findChild(root, P, 'cSld');
+  const bg = cSld && findChild(cSld, P, 'bg');
+  if (!bg) return undefined;
+  const bgPr = findChild(bg, P, 'bgPr');
+  const blip = bgPr && findChild(findChild(bgPr, A, 'blipFill') ?? bgPr, A, 'blip');
+  const embed = blip && getAttributeNS(blip, ANY_NS.r, 'embed');
+  const target = embed === undefined ? undefined : pkg.getRelationship(part, embed)?.targetPart;
+  if (target && pkg.hasPart(target)) {
+    return {
+      picture: {
+        kind: 'pic',
+        id: 0,
+        name: 'Background',
+        xfrm: { x: 0, y: 0, cx: size.cx, cy: size.cy },
+        image: {
+          data: pkg.readPart(target),
+          contentType: pkg.getContentType(target) ?? 'image/png',
+        },
+      },
+    };
+  }
+  // shortcut: a theme background reference (bgRef) is drawn as its colour, not the theme's fill style.
+  const fill = readFill(bgPr) ?? readColor(findChild(bg, P, 'bgRef'));
+  if (!fill) return undefined;
+  return { fill: 'type' in fill ? fill : { type: 'solid', color: fill } };
+}
+
+/**
+ * The design of the first slide master: every layout with its decorations, background and
+ * placeholder boxes, and the master's parts carried for saving.
+ */
+function readDesign(
+  pkg: OpcPackage,
+  masterPart: string,
+  size: { cx: number; cy: number },
+): PptxDesign | undefined {
+  if (!pkg.hasPart(masterPart)) return undefined;
+  const contextOf = (part: string, root: XmlElement): SlideReadContext => ({
+    pkg,
+    part,
+    layout: placeholderGeometry(undefined),
+    master: placeholderGeometry(undefined),
+    namespaces: root.attributes
+      .filter((a) => a.name.startsWith('xmlns:'))
+      .map((a) => ({ name: a.name, value: a.value })),
+  });
+  const decorations = (part: string, root: XmlElement) => {
+    const cSld = findChild(root, P, 'cSld');
+    const tree = cSld && findChild(cSld, P, 'spTree');
+    return tree
+      ? readDrawings(contextOf(part, root), tree).filter((d) => !(d.kind === 'sp' && d.placeholder))
+      : [];
+  };
+  const masterRoot = pkg.readXml(masterPart).root;
+  const masterDrawings = decorations(masterPart, masterRoot);
+  const masterBackground = readBackground(pkg, masterPart, masterRoot, size);
+  const masterGeometry = placeholderGeometry(treeOf(pkg, masterPart));
+  const layouts: PptxDesignLayout[] = [];
+  for (const rel of pkg.getRelationshipsByType(masterPart, REL.slideLayout)) {
+    const part = rel.targetPart;
+    if (!part || !pkg.hasPart(part)) continue;
+    const root = pkg.readXml(part).root;
+    const cSld = findChild(root, P, 'cSld');
+    const type = getAttribute(root, 'type') ?? 'cust';
+    const background = readBackground(pkg, part, root, size) ?? masterBackground;
+    const showMaster = !['0', 'false'].includes(getAttribute(root, 'showMasterSp') ?? '1');
+    const layout: PptxDesignLayout = {
+      part,
+      type,
+      name: (cSld && getAttribute(cSld, 'name')) ?? type,
+      drawings: [
+        ...(background?.picture ? [background.picture] : []),
+        ...(showMaster ? masterDrawings : []),
+        ...decorations(part, root),
+      ],
+      placeholders: [],
+    };
+    if (background?.fill) layout.background = background.fill;
+    const tree = cSld && findChild(cSld, P, 'spTree');
+    for (const sp of tree ? childElements(tree) : []) {
+      const ph = isElement(sp, P, 'sp') ? placeholderOf(sp) : undefined;
+      if (!ph) continue;
+      const spPr = findChild(sp, P, 'spPr');
+      const xfrm =
+        readXfrm(spPr && findChild(spPr, A, 'xfrm')) ??
+        inheritedXfrm(ph, placeholderGeometry(undefined), masterGeometry);
+      if (xfrm) layout.placeholders.push({ ...ph, xfrm });
+    }
+    layouts.push(layout);
+  }
+  if (!layouts.length) return undefined;
+  const masterRels = pkg.getRelationships(masterPart).map((r) => r.id);
+  return {
+    master: {
+      name: masterPart,
+      contentType: pkg.getContentType(masterPart) ?? 'application/xml',
+      data: pkg.readPart(masterPart),
+      relationships: carryRelationships(pkg, masterPart, masterRels, new Set([masterPart]), true),
+    },
+    layouts,
+  };
+}
+
 function treeOf(pkg: OpcPackage, part: string | undefined): XmlElement | undefined {
   if (!part || !pkg.hasPart(part)) return undefined;
   const cSld = findChild(pkg.readXml(part).root, P, 'cSld');
@@ -707,6 +846,8 @@ export function readPptxDeck(input: Uint8Array | OpcPackage): PptxDeck {
     const layoutPart = pkg.findRelatedPart(part, REL.slideLayout);
     const layoutMaster = layoutPart && pkg.findRelatedPart(layoutPart, REL.slideMaster);
     const slide: PptxDeckSlide = { drawings: [] };
+    // shortcut: only the first master's design is kept; slides on other masters match by layout type.
+    if (layoutPart && layoutMaster === masterPart) slide.layoutPart = layoutPart;
     if (layoutPart && pkg.hasPart(layoutPart)) {
       const layoutRoot = pkg.readXml(layoutPart).root;
       const cSld = findChild(layoutRoot, P, 'cSld');
@@ -752,11 +893,14 @@ export function readPptxDeck(input: Uint8Array | OpcPackage): PptxDeck {
     if (animations.length) slide.animations = animations;
     slides.push(slide);
   }
-  return {
+  const deck: PptxDeck = {
     slideSize,
     theme,
     slides,
     layouts: [...layouts.values()],
     coreProperties: readCoreProperties(pkg),
   };
+  const design = masterPart && readDesign(pkg, masterPart, slideSize);
+  if (design) deck.design = design;
+  return deck;
 }

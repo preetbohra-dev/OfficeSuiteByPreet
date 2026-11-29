@@ -15,4 +15,6 @@ export interface EditorHost {
   setTitle(title: string): void;
   setDirty(dirty: boolean): void;
   print(): void;
+  /** A window on a second display for the slide show audience, or null when there is none. */
+  openAudienceWindow?(): Window | null;
 }

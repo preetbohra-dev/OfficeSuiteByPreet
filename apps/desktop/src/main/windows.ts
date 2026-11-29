@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { app, BrowserWindow, dialog, screen, shell } from 'electron';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { samePath, targetToQuery, type WindowTarget } from '../shared/documents';
@@ -20,6 +20,36 @@ function userName(): string {
   } catch {
     return '';
   }
+}
+
+/** Name the Slides editor gives `window.open` for the slide show's audience window. */
+export const AUDIENCE_FRAME = 'workdeck-audience';
+
+/**
+ * A borderless full-screen window on a display other than the presenter's, for the
+ * slide show audience. Denied with only one display: the show stays in its window.
+ */
+function audienceWindow(
+  presenter: BrowserWindow,
+): ReturnType<Parameters<BrowserWindow['webContents']['setWindowOpenHandler']>[0]> {
+  const here = screen.getDisplayMatching(presenter.getBounds());
+  const other = screen.getAllDisplays().find((d) => d.id !== here.id);
+  if (!other) return { action: 'deny' };
+  const { x, y, width, height } = other.bounds;
+  return {
+    action: 'allow',
+    overrideBrowserWindowOptions: {
+      x,
+      y,
+      width,
+      height,
+      frame: false,
+      fullscreen: true,
+      autoHideMenuBar: true,
+      backgroundColor: '#000000',
+      title: 'Slide Show',
+    },
+  };
 }
 
 export function targetOf(window: BrowserWindow): WindowTarget | undefined {
@@ -84,7 +114,8 @@ export function openWindow(target: WindowTarget): BrowserWindow {
   window.once('ready-to-show', () => window.show());
 
   // Links open in the user's browser; the app never navigates away from itself.
-  window.webContents.setWindowOpenHandler(({ url }) => {
+  window.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (url === 'about:blank' && frameName === AUDIENCE_FRAME) return audienceWindow(window);
     if (/^https?:/.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
