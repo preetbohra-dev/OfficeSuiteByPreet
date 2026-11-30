@@ -85,3 +85,24 @@ describe('SheetsApp keyboard', () => {
     expect(formulaBar()).toBe('');
   });
 });
+
+describe('SheetsApp Wrap Text', () => {
+  it('grows the row to fit the wrapped text, and one undo puts it back', () => {
+    render(<SheetsApp host={host()} />);
+    const editor = screen.getByLabelText('Cell editor');
+    editor.focus();
+    fireEvent.input(editor, { target: { value: 'A sentence too long to fit on one line' } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    // The idle editor sits on the active cell, so A2's top is row 1's height.
+    const row2Top = () => parseFloat(editor.parentElement!.style.top);
+    const before = row2Top();
+
+    fireEvent.keyDown(editor, { key: 'ArrowUp' });
+    fireEvent.click(screen.getByRole('button', { name: 'Wrap Text' }));
+    fireEvent.keyDown(editor, { key: 'ArrowDown' });
+    expect(row2Top()).toBeGreaterThan(before);
+
+    fireEvent.keyDown(editor, { key: 'z', ctrlKey: true });
+    expect(row2Top()).toBe(before);
+  });
+});

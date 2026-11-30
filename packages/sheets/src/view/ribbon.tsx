@@ -855,13 +855,13 @@ export function sheetsRibbon(ctx: AppCtx): RibbonDefinition {
           {
             id: 'macros',
             label: 'Macros',
-            icon: 'insert',
+            icon: I.macros,
             controls: [
               {
                 type: 'button',
                 id: 'macros-view',
                 command: 'view.macros',
-                icon: 'insert',
+                icon: I.macros,
                 size: 'large',
                 keytip: 'M',
               },
@@ -869,7 +869,7 @@ export function sheetsRibbon(ctx: AppCtx): RibbonDefinition {
                 type: 'toggle',
                 id: 'macros-record',
                 command: 'view.recordMacro',
-                icon: 'readMode',
+                icon: I.record,
                 keytip: 'R',
               },
             ],

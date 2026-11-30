@@ -115,4 +115,6 @@ export const SheetIcons = {
   mathFn: svg(text('θ', 13)),
   moreFn: svg(text('…', 13)),
   painter: svg(<path d="M4 3h10v4H4zM14 5h2v4h-6v3M9 12h2v5H9z" />),
+  macros: svg(<path d="M7 6l-4 4 4 4M13 6l4 4-4 4M11 4l-2 12" />),
+  record: svg(<circle cx="10" cy="10" r="5" />, true),
 };
