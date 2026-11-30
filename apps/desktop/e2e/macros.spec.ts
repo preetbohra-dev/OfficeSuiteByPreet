@@ -36,13 +36,17 @@ test('writes, runs, records and saves macros in Sheets', async () => {
 
   const nameBox = page.getByRole('combobox', { name: 'Name Box' });
   const formulaBar = page.getByLabel('Formula Bar');
-  // A ribbon click hands focus back to the grid a moment later; retry until the jump sticks.
-  const goTo = (ref: string) =>
-    expect(async () => {
-      await nameBox.fill(ref);
-      await nameBox.press('Enter');
-      await expect(nameBox).toHaveValue(ref, { timeout: 500 });
-    }).toPass();
+  const cellEditor = page.getByLabel('Cell editor');
+  // A ribbon click hands focus back to the grid a moment later; jumping before then loses it.
+  const settled = () =>
+    page.waitForFunction(() => !document.activeElement?.closest('.wd-rb-btn, [role="tab"]'));
+  const goTo = async (ref: string) => {
+    await settled();
+    await nameBox.fill(ref);
+    await nameBox.press('Enter');
+    await expect(cellEditor).toBeFocused();
+    await expect(nameBox).toHaveValue(ref);
+  };
   await goTo('B2');
   await page.keyboard.type('5');
   await page.keyboard.press('Enter');
@@ -85,7 +89,8 @@ test('writes, runs, records and saves macros in Sheets', async () => {
 
   // Replaying the recording elsewhere: undo the typing, run the macro, the cell comes back.
   await dialog.getByRole('button', { name: 'Close' }).last().click();
-  await page.keyboard.press('Control+z');
+  await expect(cellEditor).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
   await goTo('D4');
   await expect(formulaBar).toHaveText('');
   await page.getByRole('button', { name: 'View Macros' }).click();
