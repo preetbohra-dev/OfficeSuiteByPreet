@@ -20,6 +20,7 @@ export type DialogRequest =
   | { kind: 'shift'; mode: 'insert' | 'delete' }
   | { kind: 'size'; axis: 'row' | 'col' }
   | { kind: 'function' }
+  | { kind: 'macros'; recorded?: string }
   | { kind: 'message'; title: string; message: string };
 
 export interface AppCtx {
@@ -36,6 +37,11 @@ export interface AppCtx {
   focusGrid(): void;
   /** Runs another registry command. */
   run(id: string): void;
+  /** Whether the app keeps a macro library. */
+  hasMacros: boolean;
+  /** The Macro Recorder: on while recording edits as macro code. */
+  recording: boolean;
+  toggleRecording(): void;
 }
 
 const notEditing = (ctx: AppCtx) => !ctx.ctrl.isEditing;
@@ -359,6 +365,16 @@ export function buildRegistry(): CommandRegistry<AppCtx> {
     isEnabled: () => true,
   });
   cmd('formula.names', 'Name Manager', (c) => c.open({ kind: 'names' }), { shortcut: 'Mod+F3' });
+  cmd('view.macros', 'View Macros', (c) => c.open({ kind: 'macros' }), {
+    shortcut: 'Alt+F8',
+    keywords: ['macro', 'script', 'automate', 'vba'],
+    isEnabled: (c) => c.hasMacros && notEditing(c),
+  });
+  cmd('view.recordMacro', 'Record Macro', (c) => c.toggleRecording(), {
+    keywords: ['macro recorder', 'automate'],
+    isEnabled: (c) => c.hasMacros && notEditing(c),
+    isChecked: (c) => c.recording,
+  });
   cmd('formula.calcAuto', 'Automatic', (c) => c.ctrl.doc.setCalcMode('automatic'), {
     isChecked: (c) => c.ctrl.doc.calcMode === 'automatic',
   });

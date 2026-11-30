@@ -14,6 +14,7 @@ import {
   type MenuItemDef,
 } from '@workdeck/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { MacrosDialog } from './view/MacrosDialog';
 import { buildRegistry, type AppCtx, type DialogRequest } from './app/commands';
 import { SheetController } from './app/controller';
 import { readDelimited, writeDelimited } from './io/csv';
@@ -240,6 +241,7 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
     [ctrl],
   );
 
+  const [recording, setRecording] = useState<string[] | null>(null);
   const ctx = useMemo<AppCtx>(
     () => ({
       ctrl,
@@ -257,6 +259,20 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
       autofit,
       focusGrid,
       run: (id) => void registry.execute(id, ctx),
+      hasMacros: !!host.macros,
+      recording: !!recording,
+      toggleRecording: () => {
+        if (recording) {
+          // Stopping offers the recorded steps as a new macro.
+          ctrl.doc.recorder = undefined;
+          setDialog({ kind: 'macros', recorded: recording.join('\n') + '\n' });
+          setRecording(null);
+        } else {
+          const steps: string[] = [];
+          ctrl.doc.recorder = (s) => steps.push(s);
+          setRecording(steps);
+        }
+      },
     }),
     // A new object per version makes the command provider re-read enabled/checked state.
     [
@@ -269,6 +285,8 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
       focusGrid,
       registry,
       version,
+      host.macros,
+      recording,
     ],
   );
 
@@ -547,6 +565,14 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
           <SizeDialog ctrl={ctrl} axis={dialog.axis} onClose={closeDialog} />
         )}
         {dialog?.kind === 'function' && <InsertFunctionDialog ctrl={ctrl} onClose={closeDialog} />}
+        {dialog?.kind === 'macros' && host.macros && (
+          <MacrosDialog
+            ctrl={ctrl}
+            library={host.macros}
+            recorded={dialog.recorded}
+            onClose={closeDialog}
+          />
+        )}
         {dialog?.kind === 'message' && (
           <MessageDialog title={dialog.title} message={dialog.message} onClose={closeDialog} />
         )}

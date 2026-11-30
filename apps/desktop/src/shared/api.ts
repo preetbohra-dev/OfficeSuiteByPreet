@@ -7,6 +7,7 @@ import type {
   WindowTarget,
 } from './documents';
 import type { AiRequest, AiSettings, AiSettingsUpdate } from './ai';
+import type { SavedMacro } from './macros';
 import type { NoteInfo } from './notes';
 import type { ContentMatch } from './search';
 import type { UpdateInfo } from './updates';
@@ -49,6 +50,10 @@ export interface WorkdeckApi {
   updateAiSettings(update: AiSettingsUpdate): Promise<AiSettings>;
   /** Runs an assistant request with the chosen provider. */
   askAssistant(request: AiRequest): Promise<string>;
+  /** The macro library. */
+  listMacros(): Promise<SavedMacro[]>;
+  saveMacro(macro: SavedMacro): Promise<SavedMacro[]>;
+  removeMacro(id: string): Promise<SavedMacro[]>;
   /** Notes in the Workdeck Notes folder, most recently changed first. */
   listNotes(): Promise<NoteInfo[]>;
   readNote(id: string): Promise<string>;
@@ -85,6 +90,9 @@ export const IPC = {
   searchContents: 'workdeck:search-contents',
   listVersions: 'workdeck:list-versions',
   listNotes: 'workdeck:list-notes',
+  listMacros: 'workdeck:list-macros',
+  saveMacro: 'workdeck:save-macro',
+  removeMacro: 'workdeck:remove-macro',
   aiSettings: 'workdeck:ai-settings',
   updateAiSettings: 'workdeck:update-ai-settings',
   askAssistant: 'workdeck:ask-assistant',

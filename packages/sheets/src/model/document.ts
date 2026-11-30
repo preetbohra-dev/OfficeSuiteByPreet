@@ -33,6 +33,7 @@ import {
   unmarkLiteral,
   type DisplayValue,
 } from './numberFormat';
+import { recordedStatement } from '../macro/macro';
 import { Sheet } from './sheet';
 import {
   mergeStyles,
@@ -134,6 +135,8 @@ export class SpreadsheetDocument {
   readonly changed = new Emitter<void>();
   readonly names = new Map<string, DefinedName>();
   calcMode: CalcMode = 'automatic';
+  /** While the Macro Recorder runs: told each edit as a macro statement. */
+  recorder: ((statement: string) => void) | undefined;
   /** Bumped on every change; used by view caches. */
   revision = 0;
   dirty = false;
@@ -487,6 +490,7 @@ export class SpreadsheetDocument {
       const err = checkFormula(parsed.input);
       if (err) return err;
     }
+    this.recorder?.(recordedStatement.set({ top: row, left: col, bottom: row, right: col }, text));
     this.transact('Typing', () => {
       this.setInput(sheet, row, col, parsed.input);
       if (parsed.impliedFormat && (!style.numFmt || /^general$/i.test(style.numFmt))) {
@@ -503,6 +507,8 @@ export class SpreadsheetDocument {
 
   /** Clears contents and/or formats of ranges. */
   clear(sheet: Sheet, ranges: CellRange[], mode: ClearMode = 'contents'): void {
+    // shortcut: the recorder writes clearing formats as clearing contents.
+    for (const range of ranges) this.recorder?.(recordedStatement.clear(range));
     this.transact(mode === 'formats' ? 'Clear Formats' : 'Clear', () => {
       for (const range of ranges) {
         if (mode !== 'formats') {
@@ -539,6 +545,9 @@ export class SpreadsheetDocument {
     ranges: CellRange[],
     patch: StylePatch | ((pos: { row: number; col: number }) => StylePatch),
   ): void {
+    if (typeof patch === 'object') {
+      for (const range of ranges) this.recorder?.(recordedStatement.format(range, patch));
+    }
     const patchAt = (row: number, col: number): StylePatch =>
       typeof patch === 'function' ? patch({ row, col }) : patch;
     this.transact('Format Cells', () => {
