@@ -6,7 +6,7 @@ import type {
   RecoveredFile,
   WindowTarget,
 } from './documents';
-import type { AiRequest, AiSettings, AiSettingsUpdate } from './ai';
+import type { AiRequest, AiSettings, AiSettingsUpdate, AiSignInService } from './ai';
 import type { SavedMacro } from './macros';
 import type { NoteInfo } from './notes';
 import type { ContentMatch } from './search';
@@ -50,6 +50,10 @@ export interface WorkdeckApi {
   updateAiSettings(update: AiSettingsUpdate): Promise<AiSettings>;
   /** Runs an assistant request with the chosen provider. */
   askAssistant(request: AiRequest): Promise<string>;
+  /** Opens the browser to sign in to a service; GitHub gives a code to type there. */
+  startAiSignIn(service: AiSignInService): Promise<{ userCode?: string }>;
+  /** Resolves when that sign-in completes, with the service selected. */
+  finishAiSignIn(): Promise<AiSettings>;
   /** The macro library. */
   listMacros(): Promise<SavedMacro[]>;
   saveMacro(macro: SavedMacro): Promise<SavedMacro[]>;
@@ -96,6 +100,8 @@ export const IPC = {
   aiSettings: 'workdeck:ai-settings',
   updateAiSettings: 'workdeck:update-ai-settings',
   askAssistant: 'workdeck:ask-assistant',
+  startAiSignIn: 'workdeck:start-ai-sign-in',
+  finishAiSignIn: 'workdeck:finish-ai-sign-in',
   readNote: 'workdeck:read-note',
   saveNote: 'workdeck:save-note',
   deleteNote: 'workdeck:delete-note',

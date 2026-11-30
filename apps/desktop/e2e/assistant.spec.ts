@@ -52,6 +52,29 @@ async function fakeAi() {
         res.end(
           JSON.stringify({ message: { role: 'assistant', content: 'Hello world (ollama)' } }),
         );
+      } else if (req.url === '/v1/chat/completions') {
+        const ok = ['sk-or-signed-in', 'gho_signed-in'].includes(keyOf(req.headers) ?? '');
+        res.statusCode = ok ? 200 : 401;
+        res.end(
+          JSON.stringify(
+            ok ? { choices: [{ message: { content: `Hello from ${String(body.model)}` } }] } : {},
+          ),
+        );
+      } else if (req.url === '/api/v1/auth/keys') {
+        // OpenRouter swaps the browser's code (plus the app's PKCE verifier) for a key.
+        const ok = body.code === 'browser-code' && typeof body.code_verifier === 'string';
+        res.statusCode = ok ? 200 : 400;
+        res.end(JSON.stringify(ok ? { key: 'sk-or-signed-in' } : {}));
+      } else if (req.url === '/login/device/code') {
+        res.end(JSON.stringify({ device_code: 'dev-1', user_code: 'WDCK-1234', interval: 0.01 }));
+      } else if (req.url === '/login/oauth/access_token') {
+        // Pending once, as while the user is still typing the code.
+        const polls = seen.filter((s) => s.path === req.url).length;
+        res.end(
+          JSON.stringify(
+            polls < 2 ? { error: 'authorization_pending' } : { access_token: 'gho_signed-in' },
+          ),
+        );
       } else if (keyOf(req.headers) === 'sk-ant-api03-bad') {
         res.statusCode = 401;
         res.end(
@@ -154,6 +177,82 @@ test('the assistant runs on Ollama or Claude, keeps the key private and edits Wr
     expect(JSON.stringify(ai.seen.at(-1)!.body.messages)).toContain('this sentence are bad');
     await result.getByRole('button', { name: 'Replace selection' }).click();
     await expect(page).toHaveText('A polished sentence.');
+  } finally {
+    ai.close();
+  }
+});
+
+test('signing in to OpenRouter or GitHub sets up the assistant without pasting a key', async () => {
+  const ai = await fakeAi();
+  try {
+    app = await electron.launch({
+      args: [appDir],
+      cwd: appDir,
+      env: {
+        ...process.env,
+        WORKDECK_USER_DATA: userData,
+        WORKDECK_OPENROUTER_URL: ai.url,
+        WORKDECK_GITHUB_URL: ai.url,
+        WORKDECK_GITHUB_CLIENT_ID: 'Iv1.test',
+      },
+    });
+    // Stands in for the user's browser: approve OpenRouter by visiting the callback with a code.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      (globalThis as unknown as { opened: string[] }).opened = opened;
+      shell.openExternal = async (url: string) => {
+        opened.push(url);
+        const callback = new URL(url).searchParams.get('callback_url');
+        if (callback) await fetch(`${callback}?code=browser-code`);
+      };
+    });
+    const home = await app.firstWindow();
+    await home.getByRole('button', { name: 'Settings' }).click();
+    await home.getByRole('radio', { name: /Another AI service/ }).click();
+    const service = home.getByLabel('Service');
+    const status = home.getByRole('status');
+
+    await service.selectOption('openrouter');
+    await home.getByRole('button', { name: 'Sign in with OpenRouter' }).click();
+    await expect(status).toHaveText('Signed in to OpenRouter.');
+    await expect(home.getByRole('button', { name: 'Sign in again with OpenRouter' })).toBeVisible();
+    const auth = new URL(
+      (await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened[0]))!,
+    );
+    expect(auth.pathname).toBe('/auth');
+    expect(auth.searchParams.get('code_challenge_method')).toBe('S256');
+
+    // The server and model are the service's own until changed; point the server at the fake.
+    await expect(home.getByLabel('Model')).toHaveValue('openrouter/auto');
+    const server = home.getByLabel('Server', { exact: true });
+    await server.fill(`${ai.url}/v1`);
+    await server.blur();
+    await home.getByRole('button', { name: 'Test the assistant' }).click();
+    await expect(status).toContainText('Hello from openrouter/auto');
+
+    // GitHub: the code to type is shown and copied, then the app polls until approved.
+    await service.selectOption('github');
+    await expect(home.getByRole('button', { name: 'Sign in with GitHub Models' })).toBeVisible();
+    await home.getByRole('button', { name: 'Sign in with GitHub Models' }).click();
+    await expect(status).toHaveText('Signed in to GitHub Models.');
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('WDCK-1234');
+    await server.fill(`${ai.url}/v1`);
+    await server.blur();
+    await home.getByRole('button', { name: 'Test the assistant' }).click();
+    await expect(status).toContainText('Hello from openai/gpt-4.1');
+    expect(keyOf(ai.seen.at(-1)!.headers)).toBe('gho_signed-in');
+
+    // Tokens are stored encrypted and never reach the page.
+    for (const file of ['ai-key-openrouter.bin', 'ai-key-github.bin', 'ai.json']) {
+      const text = readFileSync(join(userData, file)).toString('latin1');
+      expect(text).not.toContain('sk-or-signed-in');
+      expect(text).not.toContain('gho_signed-in');
+    }
+    const visible = await home.evaluate(() =>
+      (window as unknown as Workdeck).workdeck.aiSettings(),
+    );
+    expect(JSON.stringify(visible)).not.toMatch(/sk-or-|gho_/);
+    expect(visible).toMatchObject({ provider: 'openai', service: 'github', hasServiceKey: true });
   } finally {
     ai.close();
   }
