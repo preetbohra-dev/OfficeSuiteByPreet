@@ -642,7 +642,7 @@ export function writerRibbon(
                 type: 'toggle',
                 id: 'assistant',
                 command: 'review.assistant',
-                icon: 'readMode',
+                icon: 'sparkle',
                 size: 'large',
                 keytip: 'I',
               },

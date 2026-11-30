@@ -611,6 +611,33 @@
 
 /* ---------- Assistant ---------- */
 
+/* Clear of the canvas scrollbar; hidden while the pane is open. */
+.wd-assistant-fab {
+  position: absolute;
+  right: 28px;
+  bottom: 20px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--wd-accent);
+  color: var(--wd-accent-text);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+  cursor: pointer;
+}
+
+.wd-assistant-fab:hover {
+  background: var(--wd-accent-hover);
+}
+
+.wd-assistant-fab:focus-visible {
+  outline: 2px solid var(--wd-focus);
+  outline-offset: 2px;
+}
+
 .wd-assistant {
   display: flex;
   flex-direction: column;

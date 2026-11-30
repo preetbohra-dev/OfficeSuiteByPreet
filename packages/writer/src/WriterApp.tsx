@@ -6,6 +6,7 @@ import {
   CommandPalette,
   CommandProvider,
   Dialog,
+  Icon,
   NumberField,
   QuickAccessToolbar,
   Ribbon,
@@ -544,6 +545,17 @@ export function WriterApp({ file, host }: WriterAppProps): JSX.Element {
               </div>
             </div>
           </main>
+          {host.assistant && !showAssistant && (
+            <button
+              type="button"
+              className="wd-assistant-fab"
+              aria-label="Ask the assistant"
+              title="Ask the assistant"
+              onClick={() => setShowAssistant(true)}
+            >
+              <Icon name="sparkle" size={22} />
+            </button>
+          )}
           {host.assistant && (
             <AssistantPane
               view={view}

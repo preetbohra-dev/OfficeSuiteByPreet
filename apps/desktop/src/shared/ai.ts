@@ -9,6 +9,18 @@ export const AI_SERVICES = {
     model: 'gemini-2.5-flash',
     needsKey: true,
   },
+  deepseek: {
+    label: 'DeepSeek',
+    url: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+    needsKey: true,
+  },
+  qwen: {
+    label: 'Qwen (Alibaba Cloud)',
+    url: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen-plus',
+    needsKey: true,
+  },
   openrouter: {
     label: 'OpenRouter',
     url: 'https://openrouter.ai/api/v1',

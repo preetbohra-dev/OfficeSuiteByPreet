@@ -169,14 +169,18 @@ test('the assistant runs on Ollama or Claude, keeps the key private and edits Wr
     await doc.mouse.click(box.x + 120, box.y + 120);
     await doc.keyboard.type('this sentence are bad');
     await doc.keyboard.press('ControlOrMeta+A');
-    await doc.getByRole('tab', { name: 'Review' }).click();
-    await doc.getByRole('button', { name: 'Assistant' }).click();
+    // The floating button opens the pane in one click, and steps aside while it is open.
+    const fab = doc.getByRole('button', { name: 'Ask the assistant' });
+    await fab.click();
+    await expect(fab).toBeHidden();
     await doc.getByRole('button', { name: 'Improve writing' }).click();
     const result = doc.getByRole('region', { name: 'Assistant result' });
     await expect(result).toContainText('A polished sentence.');
     expect(JSON.stringify(ai.seen.at(-1)!.body.messages)).toContain('this sentence are bad');
     await result.getByRole('button', { name: 'Replace selection' }).click();
     await expect(page).toHaveText('A polished sentence.');
+    await doc.getByRole('button', { name: 'Close assistant' }).click();
+    await expect(fab).toBeVisible();
   } finally {
     ai.close();
   }
