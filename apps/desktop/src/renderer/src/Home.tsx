@@ -43,6 +43,7 @@ export function Home() {
   const [recent, setRecent] = useState<RecentFile[]>([]);
   const [recovered, setRecovered] = useState<RecoveredFile[]>([]);
   const [update, setUpdate] = useState<UpdateInfo>();
+  const [installing, setInstalling] = useState<'busy' | 'failed'>();
   const [inside, setInside] = useState<ContentMatch[]>([]);
   const [history, setHistory] = useState<{ path: string; versions: FileVersion[] }>();
 
@@ -146,9 +147,24 @@ export function Home() {
         {update && (
           <div className="home__notice" role="status">
             Workdeck {update.version} is available.
-            <a href={update.url} target="_blank" rel="noreferrer">
-              Get the new version
-            </a>
+            {update.installable && installing !== 'failed' ? (
+              <button
+                type="button"
+                disabled={installing === 'busy'}
+                onClick={() => {
+                  setInstalling('busy');
+                  api.installUpdate().catch(() => setInstalling('failed'));
+                }}
+              >
+                {installing === 'busy' ? 'Downloading…' : 'Restart to update'}
+              </button>
+            ) : (
+              <a href={update.url} target="_blank" rel="noreferrer">
+                {installing === 'failed'
+                  ? 'The update failed. Get it from GitHub'
+                  : 'Get the new version'}
+              </a>
+            )}
           </div>
         )}
 

@@ -40,6 +40,8 @@ jobs:
           name: windows
           path: |
             apps/desktop/release/*.exe
+            apps/desktop/release/*.exe.blockmap
+            apps/desktop/release/latest.yml
             apps/desktop/release/*.zip
 
   mac:

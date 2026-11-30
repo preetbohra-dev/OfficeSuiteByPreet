@@ -173,6 +173,38 @@ test('Home says when a newer release is out, and only links to GitHub', async ()
   }
 });
 
+test('installed on Windows, Home offers to restart into the update, or links when it fails', async () => {
+  test.skip(
+    process.platform !== 'win32' || !process.env.WORKDECK_EXECUTABLE,
+    'The in-app updater runs only in the installed Windows app',
+  );
+  const release = await releaseServer({ tag_name: 'v99.0.0' });
+  // The feed names an installer that is not there, so the download fails.
+  const feed = createServer((req, res) => {
+    if (req.url !== '/latest.yml') return void res.writeHead(404).end();
+    res.end(
+      'version: 99.0.0\nfiles:\n  - url: Workdeck-99.0.0-Windows-Setup.exe\n    sha512: AAAA\n    size: 4\npath: Workdeck-99.0.0-Windows-Setup.exe\nsha512: AAAA\nreleaseDate: 2026-01-01T00:00:00.000Z\n',
+    );
+  });
+  await new Promise<void>((done) => feed.listen(0, '127.0.0.1', done));
+  const { port } = feed.address() as { port: number };
+  try {
+    app = await launchWith({
+      WORKDECK_UPDATE_URL: release.url,
+      WORKDECK_UPDATE_FEED: `http://127.0.0.1:${port}`,
+    });
+    const home = await app.firstWindow();
+    const notice = home.getByRole('status').filter({ hasText: 'Workdeck 99.0.0 is available.' });
+    await notice.getByRole('button', { name: 'Restart to update' }).click();
+    await expect(
+      notice.getByRole('link', { name: 'The update failed. Get it from GitHub' }),
+    ).toBeVisible();
+  } finally {
+    release.close();
+    feed.close();
+  }
+});
+
 test('Home stays quiet when the latest release is not newer', async () => {
   const release = await releaseServer({ tag_name: 'v0.0.1' });
   try {

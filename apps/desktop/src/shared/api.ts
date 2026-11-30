@@ -68,6 +68,8 @@ export interface WorkdeckApi {
   searchContents(query: string): Promise<ContentMatch[]>;
   /** A newer release on GitHub, if there is one. */
   checkForUpdate(): Promise<UpdateInfo | undefined>;
+  /** Restarts into a downloaded update (Windows). */
+  installUpdate(): Promise<void>;
 }
 
 export const IPC = {
@@ -87,6 +89,7 @@ export const IPC = {
   readRecovered: 'workdeck:read-recovered',
   discardRecovered: 'workdeck:discard-recovered',
   checkForUpdate: 'workdeck:check-for-update',
+  installUpdate: 'workdeck:install-update',
   searchContents: 'workdeck:search-contents',
   listVersions: 'workdeck:list-versions',
   listNotes: 'workdeck:list-notes',

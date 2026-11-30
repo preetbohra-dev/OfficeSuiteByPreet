@@ -32,7 +32,7 @@ import { deleteNote, listNotes, readNote, saveNote } from './notes';
 import { searchRecent } from './search';
 import { isVersion, listVersions, readVersion } from './versions';
 import { loadTheme, setTheme } from './theme';
-import { checkForUpdate } from './updates';
+import { checkForUpdate, installUpdate } from './updates';
 import { openWindow, setDirty } from './windows';
 
 // Lets tests run against an empty, throwaway profile.
@@ -94,6 +94,7 @@ function registerIpc(): void {
     return listRecovered();
   });
   ipcMain.handle(IPC.checkForUpdate, () => checkForUpdate());
+  ipcMain.handle(IPC.installUpdate, () => installUpdate());
   ipcMain.handle(IPC.listVersions, (_e, path: string) =>
     isApproved(path) ? listVersions(path) : [],
   );
