@@ -209,7 +209,7 @@ test('signing in to OpenRouter or GitHub sets up the assistant without pasting a
     const home = await app.firstWindow();
     await home.getByRole('button', { name: 'Settings' }).click();
     await home.getByRole('radio', { name: /Another AI service/ }).click();
-    const service = home.getByLabel('Service');
+    const service = home.getByLabel('Service', { exact: true });
     const status = home.getByRole('status');
 
     await service.selectOption('openrouter');
@@ -223,7 +223,7 @@ test('signing in to OpenRouter or GitHub sets up the assistant without pasting a
     expect(auth.searchParams.get('code_challenge_method')).toBe('S256');
 
     // The server and model are the service's own until changed; point the server at the fake.
-    await expect(home.getByLabel('Model')).toHaveValue('openrouter/auto');
+    await expect(home.getByLabel('Model', { exact: true })).toHaveValue('openrouter/auto');
     const server = home.getByLabel('Server', { exact: true });
     await server.fill(`${ai.url}/v1`);
     await server.blur();
