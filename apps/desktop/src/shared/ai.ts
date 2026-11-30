@@ -1,23 +1,81 @@
-export type AiProvider = 'off' | 'claude' | 'ollama';
+export type AiProvider = 'off' | 'claude' | 'ollama' | 'openai';
+
+/** Services that speak the OpenAI chat completions API, with their usual server and model. */
+export const AI_SERVICES = {
+  openai: { label: 'OpenAI', url: 'https://api.openai.com/v1', model: 'gpt-5', needsKey: true },
+  gemini: {
+    label: 'Google Gemini',
+    url: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-2.5-flash',
+    needsKey: true,
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    url: 'https://openrouter.ai/api/v1',
+    model: 'openrouter/auto',
+    needsKey: true,
+  },
+  github: {
+    label: 'GitHub Models',
+    url: 'https://models.github.ai/inference',
+    model: 'openai/gpt-4.1',
+    needsKey: true,
+  },
+  lmstudio: {
+    label: 'LM Studio on this computer',
+    url: 'http://localhost:1234/v1',
+    model: '',
+    needsKey: false,
+  },
+  custom: { label: 'Another server', url: '', model: '', needsKey: false },
+} as const;
+export type AiService = keyof typeof AI_SERVICES;
+
+/** Services the user can sign in to instead of pasting a key. */
+export type AiSignInService = 'openrouter' | 'github';
 
 export interface AiSettings {
   provider: AiProvider;
   claudeModel: string;
   ollamaUrl: string;
   ollamaModel: string;
+  service: AiService;
+  serviceUrl: string;
+  serviceModel: string;
   /** Whether an Anthropic API key is stored (the key itself never leaves the main process). */
   hasKey: boolean;
+  /** Whether a key or sign-in is stored for `service`. */
+  hasServiceKey: boolean;
+  /** Services this build can sign in to (GitHub needs a registered app). */
+  signIn: AiSignInService[];
 }
 
-/** A settings change; `apiKey` replaces the stored key ('' removes it). */
-export type AiSettingsUpdate = Partial<Omit<AiSettings, 'hasKey'>> & { apiKey?: string };
+type Derived = 'hasKey' | 'hasServiceKey' | 'signIn';
 
-export const AI_DEFAULTS: Omit<AiSettings, 'hasKey'> = {
+/**
+ * A settings change; `apiKey` replaces the stored Anthropic key and `serviceKey` the key for
+ * `service` ('' removes either). Changing `service` resets the server and model to its own.
+ */
+export type AiSettingsUpdate = Partial<Omit<AiSettings, Derived>> & {
+  apiKey?: string;
+  serviceKey?: string;
+};
+
+export const AI_DEFAULTS: Omit<AiSettings, Derived> = {
   provider: 'off',
   claudeModel: 'claude-opus-5-5',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'llama3.2',
+  service: 'openai',
+  serviceUrl: AI_SERVICES.openai.url,
+  serviceModel: AI_SERVICES.openai.model,
 };
+
+/**
+ * The client ID of Workdeck's GitHub App (device flow on, Models: read). Empty until one is
+ * registered; GitHub sign-in stays hidden until then.
+ */
+export const GITHUB_CLIENT_ID = '';
 
 export type AiAction =
   'improve' | 'shorter' | 'fix' | 'summarize' | 'explainFormula' | 'writeFormula' | 'custom';

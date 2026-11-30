@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import type { AiRequest, AiSettingsUpdate } from '../shared/ai';
+import type { AiRequest, AiSettingsUpdate, AiSignInService } from '../shared/ai';
 import { IPC } from '../shared/api';
 import {
   APPS,
@@ -26,7 +26,7 @@ import {
   readRecovered,
   snapshot,
 } from './recovery';
-import { aiSettings, askAssistant, updateAiSettings } from './ai';
+import { aiSettings, askAssistant, finishAiSignIn, startAiSignIn, updateAiSettings } from './ai';
 import { listMacros, removeMacro, saveMacro } from './macros';
 import { deleteNote, listNotes, readNote, saveNote } from './notes';
 import { searchRecent } from './search';
@@ -110,6 +110,8 @@ function registerIpc(): void {
       throw new Error('Bad assistant request.');
     return askAssistant(request);
   });
+  ipcMain.handle(IPC.startAiSignIn, (_e, service: AiSignInService) => startAiSignIn(service));
+  ipcMain.handle(IPC.finishAiSignIn, () => finishAiSignIn());
   ipcMain.handle(IPC.readNote, (_e, id: string) => readNote(id));
   ipcMain.handle(IPC.saveNote, (_e, id: string | undefined, text: unknown) =>
     saveNote(id, typeof text === 'string' ? text : ''),

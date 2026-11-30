@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { AiProvider, AiSettings, AiSettingsUpdate } from '../../shared/ai';
+import {
+  AI_SERVICES,
+  type AiProvider,
+  type AiService,
+  type AiSettings,
+  type AiSettingsUpdate,
+  type AiSignInService,
+} from '../../shared/ai';
 
 const message = (e: unknown) =>
   (e instanceof Error ? e.message : String(e)).replace(
@@ -32,6 +39,22 @@ export function Settings() {
     try {
       const reply = await api.askAssistant({ action: 'fix', text: 'Helo wrld' });
       setStatus(`It works. Asked to fix “Helo wrld”, it answered: “${reply}”`);
+    } catch (e) {
+      setStatus(message(e));
+    }
+  };
+
+  const signIn = async (service: AiSignInService) => {
+    const name = AI_SERVICES[service].label;
+    try {
+      const { userCode } = await api.startAiSignIn(service);
+      setStatus(
+        userCode
+          ? `Enter the code ${userCode} on the GitHub page that opened (it is copied). Waiting…`
+          : `Finish signing in to ${name} in your browser. Waiting…`,
+      );
+      setSettings(await api.finishAiSignIn());
+      setStatus(`Signed in to ${name}.`);
     } catch (e) {
       setStatus(message(e));
     }
@@ -72,6 +95,11 @@ export function Settings() {
           'ollama',
           'Ollama on this computer',
           'Text stays on this computer. Install Ollama and a model first.',
+        )}
+        {choice(
+          'openai',
+          'Another AI service',
+          'OpenAI, Google Gemini, OpenRouter, GitHub Models, LM Studio or another server with the OpenAI API.',
         )}
       </fieldset>
 
@@ -137,6 +165,83 @@ export function Settings() {
               value={settings.ollamaModel}
               onChange={(e) => setSettings({ ...settings, ollamaModel: e.target.value })}
               onBlur={(e) => void update({ ollamaModel: e.target.value.trim() || 'llama3.2' })}
+            />
+          </label>
+        </div>
+      )}
+
+      {settings.provider === 'openai' && (
+        <div className="settings__group">
+          <label>
+            Service
+            <select
+              value={settings.service}
+              onChange={(e) => void update({ service: e.target.value as AiService })}
+            >
+              {Object.entries(AI_SERVICES).map(([id, s]) => (
+                <option key={id} value={id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {settings.signIn.includes(settings.service as AiSignInService) && (
+            <div className="settings__row">
+              <button onClick={() => void signIn(settings.service as AiSignInService)}>
+                {settings.hasServiceKey ? 'Sign in again' : 'Sign in'} with{' '}
+                {AI_SERVICES[settings.service].label}
+              </button>
+            </div>
+          )}
+          <label>
+            {settings.signIn.includes(settings.service as AiSignInService)
+              ? 'Or use an API key'
+              : 'API key'}
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder={
+                settings.hasServiceKey
+                  ? 'Saved (hidden). Paste a new key to replace it.'
+                  : AI_SERVICES[settings.service].needsKey
+                    ? ''
+                    : 'Only if the server needs one'
+              }
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </label>
+          <div className="settings__row">
+            <button
+              disabled={!key.trim()}
+              onClick={() =>
+                void update({ serviceKey: key }, 'Key saved, encrypted on this computer.').then(
+                  () => setKey(''),
+                )
+              }
+            >
+              Save key
+            </button>
+            {settings.hasServiceKey && (
+              <button onClick={() => void update({ serviceKey: '' }, 'Signed out.')}>
+                Sign out
+              </button>
+            )}
+          </div>
+          <label>
+            Server
+            <input
+              value={settings.serviceUrl}
+              onChange={(e) => setSettings({ ...settings, serviceUrl: e.target.value })}
+              onBlur={(e) => void update({ serviceUrl: e.target.value.trim() })}
+            />
+          </label>
+          <label>
+            Model
+            <input
+              value={settings.serviceModel}
+              onChange={(e) => setSettings({ ...settings, serviceModel: e.target.value })}
+              onBlur={(e) => void update({ serviceModel: e.target.value.trim() })}
             />
           </label>
         </div>
