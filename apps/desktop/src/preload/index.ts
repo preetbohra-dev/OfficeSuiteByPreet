@@ -31,6 +31,7 @@ const api: WorkdeckApi = {
   readRecovered: (id) => ipcRenderer.invoke(IPC.readRecovered, id),
   discardRecovered: (id) => ipcRenderer.invoke(IPC.discardRecovered, id),
   checkForUpdate: () => ipcRenderer.invoke(IPC.checkForUpdate),
+  installUpdate: () => ipcRenderer.invoke(IPC.installUpdate),
   searchContents: (query) => ipcRenderer.invoke(IPC.searchContents, query),
   listVersions: (path) => ipcRenderer.invoke(IPC.listVersions, path),
   listNotes: () => ipcRenderer.invoke(IPC.listNotes),

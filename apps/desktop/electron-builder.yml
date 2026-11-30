@@ -66,4 +66,9 @@ mac:
   notarize: false
 dmg:
   artifactName: Workdeck-${version}-Mac.${ext}
-publish: null
+# Tells the Windows updater where releases live (app-update.yml, latest.yml); uploads stay
+# with the release workflow (`--publish never`).
+publish:
+  provider: github
+  owner: preetbohra-dev
+  repo: OfficeSuiteByPreet

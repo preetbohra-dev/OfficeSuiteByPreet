@@ -5,6 +5,8 @@ export interface UpdateInfo {
   version: string;
   /** Its release page on GitHub. */
   url: string;
+  /** Windows: the app downloads it and can restart into it. */
+  installable?: boolean;
 }
 
 /** True when release tag `latest` (e.g. `v1.2.0`) is a higher x.y.z than `current`. */
