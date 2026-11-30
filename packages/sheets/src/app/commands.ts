@@ -144,7 +144,17 @@ export function buildRegistry(): CommandRegistry<AppCtx> {
   toggle('format.italic', 'Italic', 'italic', 'Mod+I');
   toggle('format.underline', 'Underline', 'underline', 'Mod+U');
   toggle('format.strike', 'Strikethrough', 'strike', 'Mod+5');
-  toggle('format.wrap', 'Wrap Text', 'wrap');
+  // Wrapping fits the rows to their text, as one undo step.
+  cmd(
+    'format.wrap',
+    'Wrap Text',
+    (c) =>
+      c.ctrl.doc.transact('Wrap Text', () => {
+        c.ctrl.toggleStyle('wrap');
+        c.autofit('row');
+      }),
+    { isChecked: (c) => !!c.ctrl.activeStyle.wrap },
+  );
   cmd('format.grow', 'Increase Font Size', (c) => c.ctrl.changeFontSize(1), {
     shortcut: 'Mod+Shift+>',
   });
