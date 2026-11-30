@@ -551,3 +551,56 @@
     overflow: hidden;
   }
 }
+
+/* ---------- Macros ---------- */
+
+.ws-macros {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 12px;
+  min-height: 360px;
+}
+
+.ws-macro-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-right: 1px solid var(--wd-border);
+  overflow: auto;
+}
+
+.ws-macro-list button {
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.ws-macro-list button.is-selected {
+  background: var(--wd-checked);
+}
+
+.ws-macro-editor textarea {
+  min-height: 220px;
+  font:
+    12px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  resize: vertical;
+}
+
+.ws-macro-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.ws-macro-output {
+  margin: 0;
+  max-height: 120px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--wd-surface-2);
+  white-space: pre-wrap;
+}

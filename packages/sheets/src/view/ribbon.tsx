@@ -853,6 +853,28 @@ export function sheetsRibbon(ctx: AppCtx): RibbonDefinition {
         keytip: 'W',
         groups: [
           {
+            id: 'macros',
+            label: 'Macros',
+            icon: 'insert',
+            controls: [
+              {
+                type: 'button',
+                id: 'macros-view',
+                command: 'view.macros',
+                icon: 'insert',
+                size: 'large',
+                keytip: 'M',
+              },
+              {
+                type: 'toggle',
+                id: 'macros-record',
+                command: 'view.recordMacro',
+                icon: 'readMode',
+                keytip: 'R',
+              },
+            ],
+          },
+          {
             id: 'show',
             label: 'Show',
             icon: 'gridlines',

@@ -1,4 +1,5 @@
 import type { AiRequest } from '../../shared/ai';
+import type { SavedMacro } from '../../shared/macros';
 import type { WorkdeckApi } from '../../shared/api';
 import { APPS, baseName, extensionOf, type DocumentKind } from '../../shared/documents';
 
@@ -14,6 +15,11 @@ export interface EditorHost {
   /** The editor's document in its native format, for autosave. */
   registerSnapshot?(snapshot: () => Uint8Array): void;
   assistant?(request: AiRequest): Promise<string>;
+  macros?: {
+    list(): Promise<SavedMacro[]>;
+    save(macro: SavedMacro): Promise<SavedMacro[]>;
+    remove(id: string): Promise<SavedMacro[]>;
+  };
   /** Saves a new file the user chooses, leaving the window's own file as it is. */
   exportFile?(data: Uint8Array, format: string, suggestedName: string): Promise<string | undefined>;
 }
@@ -22,7 +28,12 @@ type HostApi = Pick<
   WorkdeckApi,
   'platform' | 'userName' | 'showSaveDialog' | 'writeFile' | 'setTitle' | 'setDirty'
 > &
-  Partial<Pick<WorkdeckApi, 'autosave' | 'autosaveInterval' | 'askAssistant'>>;
+  Partial<
+    Pick<
+      WorkdeckApi,
+      'autosave' | 'autosaveInterval' | 'askAssistant' | 'listMacros' | 'saveMacro' | 'removeMacro'
+    >
+  >;
 
 function untitledName(kind: DocumentKind, format: string): string {
   return `${APPS[kind].label}1.${format}`;
@@ -92,6 +103,15 @@ export function createHost(
       track(dirty || unsaved);
     },
     ...(api.askAssistant ? { assistant: (request: AiRequest) => api.askAssistant!(request) } : {}),
+    ...(api.listMacros && api.saveMacro && api.removeMacro
+      ? {
+          macros: {
+            list: () => api.listMacros!(),
+            save: (macro: SavedMacro) => api.saveMacro!(macro),
+            remove: (id: string) => api.removeMacro!(id),
+          },
+        }
+      : {}),
     async exportFile(data, format, suggestedName) {
       const target = await api.showSaveDialog(kind, withExtension(suggestedName, format));
       if (!target) return undefined;

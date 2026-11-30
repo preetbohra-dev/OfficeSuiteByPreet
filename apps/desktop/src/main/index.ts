@@ -27,6 +27,7 @@ import {
   snapshot,
 } from './recovery';
 import { aiSettings, askAssistant, updateAiSettings } from './ai';
+import { listMacros, removeMacro, saveMacro } from './macros';
 import { deleteNote, listNotes, readNote, saveNote } from './notes';
 import { searchRecent } from './search';
 import { isVersion, listVersions, readVersion } from './versions';
@@ -98,6 +99,9 @@ function registerIpc(): void {
   );
   ipcMain.handle(IPC.readVersion, (_e, id: string) => readVersion(id));
   ipcMain.handle(IPC.listNotes, () => listNotes());
+  ipcMain.handle(IPC.listMacros, () => listMacros());
+  ipcMain.handle(IPC.saveMacro, (_e, macro: unknown) => saveMacro(macro));
+  ipcMain.handle(IPC.removeMacro, (_e, id: string) => removeMacro(id));
   ipcMain.handle(IPC.aiSettings, () => aiSettings());
   ipcMain.handle(IPC.updateAiSettings, (_e, update: AiSettingsUpdate) => updateAiSettings(update));
   ipcMain.handle(IPC.askAssistant, (_e, request: AiRequest) => {
