@@ -99,7 +99,7 @@ export function Settings() {
         {choice(
           'openai',
           'Another AI service',
-          'OpenAI, Google Gemini, OpenRouter, GitHub Models, LM Studio or another server with the OpenAI API.',
+          'OpenAI, Gemini, DeepSeek, Qwen, OpenRouter, GitHub Models, LM Studio or another server with the OpenAI API.',
         )}
       </fieldset>
 
