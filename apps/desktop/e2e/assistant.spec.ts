@@ -209,7 +209,7 @@ test('signing in to OpenRouter or GitHub sets up the assistant without pasting a
     const home = await app.firstWindow();
     await home.getByRole('button', { name: 'Settings' }).click();
     await home.getByRole('radio', { name: /Another AI service/ }).click();
-    const service = home.getByLabel('Service', { exact: true });
+    const service = home.getByRole('combobox', { name: /^Service/ });
     const status = home.getByRole('status');
 
     await service.selectOption('openrouter');
