@@ -17,6 +17,7 @@ test.afterEach(async () => {
     dialog.showMessageBoxSync = (() => 0) as never;
   });
   await app?.close();
+  app = undefined;
   rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
@@ -181,6 +182,26 @@ test('the assistant runs on Ollama or Claude, keeps the key private and edits Wr
     await expect(page).toHaveText('A polished sentence.');
     await doc.getByRole('button', { name: 'Close assistant' }).click();
     await expect(fab).toBeVisible();
+
+    // In Sheets: explain the formula in the active cell.
+    const [book] = await Promise.all([
+      app.waitForEvent('window'),
+      home.getByRole('button', { name: /Blank workbook/ }).click(),
+    ]);
+    // A new window may not have focus yet; the Name Box puts it on A1.
+    const nameBox = book.getByRole('combobox', { name: 'Name Box' });
+    await nameBox.fill('A1');
+    await nameBox.press('Enter');
+    await expect(book.getByLabel('Cell editor')).toBeFocused();
+    await book.keyboard.type('=1+2');
+    await book.keyboard.press('Enter');
+    await book.keyboard.press('ArrowUp');
+    await book.getByRole('button', { name: 'Ask the assistant' }).click();
+    await book.getByRole('button', { name: 'Explain formula' }).click();
+    await expect(book.getByRole('region', { name: 'Assistant result' })).toContainText(
+      'A polished sentence.',
+    );
+    expect(JSON.stringify(ai.seen.at(-1)!.body.messages)).toContain('=1+2');
   } finally {
     ai.close();
   }

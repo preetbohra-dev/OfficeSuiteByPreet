@@ -1,4 +1,7 @@
+import type { AssistantRequest } from '@workdeck/ui';
 import type { SavedMacro } from './macro/macro';
+
+export type AssistantAction = 'explainFormula' | 'writeFormula' | 'summarize' | 'custom';
 
 /** A file handed to an editor. `data` is empty or absent for a new document. */
 export interface EditorFile {
@@ -27,6 +30,8 @@ export interface EditorHost {
   print(): void;
   /** Macro storage; without it the Macros commands are unavailable. */
   macros?: MacroLibrary;
+  /** The AI assistant, when the app offers one; rejects with a message to show the user. */
+  assistant?(request: AssistantRequest<AssistantAction>): Promise<string>;
   /** Gives the host the document in its native format, for autosave and crash recovery. */
   registerSnapshot?(snapshot: () => Uint8Array): void;
 }

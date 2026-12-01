@@ -22,3 +22,4 @@ export * from './palette';
 export * from './CommandPalette';
 export * from './StatusBar';
 export * from './demo/UiDemo';
+export * from './Assistant';

@@ -9,6 +9,18 @@
   position: relative;
 }
 
+/* The grid and the assistant pane beside it. */
+.ws-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.ws-body > .ws-grid {
+  min-width: 0;
+}
+
 .ws-app .ws-icon {
   width: 16px;
   height: 16px;

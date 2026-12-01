@@ -146,3 +146,29 @@ describe('SlidesApp', () => {
     expect(document.querySelectorAll('.wd-sl-stage [data-anim]').length).toBe(0);
   }, 20_000);
 });
+
+describe('SlidesApp assistant', () => {
+  it('summarizes the slide and adds the result to its notes', async () => {
+    const deck = createPresentation();
+    (deck.slides[0]!.shapes[0] as AutoShape).text = textFrom('Opening title');
+    const assistant = vi.fn(async () => 'A short summary.');
+    render(
+      <SlidesApp
+        host={{ ...fakeHost(), assistant }}
+        file={{ name: 'Talk.pptx', data: exportPptx(deck, new MediaStore()) }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the assistant' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Summarize' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to notes' }));
+    expect(assistant).toHaveBeenCalledWith({
+      action: 'summarize',
+      text: 'Opening title',
+      instruction: undefined,
+    });
+    expect((screen.getByLabelText('Speaker notes') as HTMLTextAreaElement).value).toBe(
+      'A short summary.',
+    );
+  });
+});
