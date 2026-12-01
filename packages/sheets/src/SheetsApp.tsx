@@ -1,4 +1,5 @@
 import {
+  Assistant,
   Backstage,
   BACKSTAGE_DEFAULTS,
   Button,
@@ -19,9 +20,10 @@ import { buildRegistry, type AppCtx, type DialogRequest } from './app/commands';
 import { SheetController } from './app/controller';
 import { readDelimited, writeDelimited } from './io/csv';
 import { readOdsWorkbook, readWorkbook, writeOdsWorkbook, writeWorkbook } from './io/xlsx';
-import { keyCol, keyRow } from './model/address';
+import { formatCell, formatRange, keyCol, keyRow } from './model/address';
+import { clipToTsv, copyRange } from './model/clipboard';
 import { SpreadsheetDocument } from './model/document';
-import type { EditorFile, EditorHost } from './types';
+import type { AssistantAction, EditorFile, EditorHost } from './types';
 import {
   CondRuleDialog,
   FilterMenu,
@@ -90,6 +92,7 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItemDef[] }>();
   const [filterMenu, setFilterMenu] = useState<{ col: number; x: number; y: number }>();
   const [printing, setPrinting] = useState(false);
+  const [showAssistant, setShowAssistant] = useState(false);
   const [qat, setQat] = useState(['file.save', 'edit.undo', 'edit.redo']);
   const menuAnchor = useRef<HTMLDivElement>(null);
   const filterAnchor = useRef<HTMLDivElement>(null);
@@ -467,15 +470,72 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
           onInsertFunction={() => setDialog({ kind: 'function' })}
           focusGrid={focusGrid}
         />
-        <Grid
-          ctrl={ctrl}
-          onContextMenu={onContextMenu}
-          onFilterButton={(col, at) => setFilterMenu({ col, x: at.x, y: at.y })}
-          onError={(m) => setDialog({ kind: 'message', title: 'Workdeck Sheets', message: m })}
-          focusRef={(f) => {
-            focusGridRef.current = f;
-          }}
-        />
+        <div className="ws-body">
+          <Grid
+            ctrl={ctrl}
+            onContextMenu={onContextMenu}
+            onFilterButton={(col, at) => setFilterMenu({ col, x: at.x, y: at.y })}
+            onError={(m) => setDialog({ kind: 'message', title: 'Workdeck Sheets', message: m })}
+            focusRef={(f) => {
+              focusGridRef.current = f;
+            }}
+          />
+          {host.assistant && (
+            <Assistant<AssistantAction>
+              open={showAssistant}
+              onOpen={() => setShowAssistant(true)}
+              onClose={() => {
+                setShowAssistant(false);
+                focusGrid();
+              }}
+              ask={(request) => host.assistant!(request)}
+              hint="Works on the selected cells. Write formula uses them as an example of your data."
+              actions={[
+                ['explainFormula', 'Explain formula'],
+                ['summarize', 'Summarize data'],
+              ]}
+              requestActions={[
+                ['writeFormula', 'Write formula'],
+                ['custom', 'Ask'],
+              ]}
+              placeholder="Describe a formula, e.g. “Total of column B where column A is Paid”"
+              source={(action) => {
+                const { row, col } = ctrl.sel.active;
+                if (action === 'explainFormula') {
+                  const text = doc.getEditText(ctrl.sheet, row, col);
+                  return text.startsWith('=') ? { text } : 'Select a cell with a formula first.';
+                }
+                const range = doc.clipToUsed(ctrl.sheet, ctrl.activeRange);
+                const tsv = range ? clipToTsv(copyRange(doc, ctrl.sheet, range)) : '';
+                if (!tsv.trim() && action === 'summarize')
+                  return 'Select some cells with data first.';
+                return { text: tsv.trim() ? `Cells ${formatRange(range!)}:\n${tsv}` : '' };
+              }}
+              uses={(action) =>
+                action === 'writeFormula' || action === 'custom'
+                  ? [
+                      {
+                        label: `Put in ${formatCell(ctrl.sel.active.row, ctrl.sel.active.col)}`,
+                        run: (result) => {
+                          const { row, col } = ctrl.sel.active;
+                          // Models sometimes wrap a formula in code fences despite the prompt.
+                          const text = result.trim().replace(/^`{1,3}\w*\s*|\s*`{1,3}$/g, '');
+                          const error = doc.enterText(ctrl.sheet, row, col, text);
+                          if (error)
+                            setDialog({
+                              kind: 'message',
+                              title: 'Workdeck Sheets',
+                              message: error,
+                            });
+                          else focusGrid();
+                        },
+                      },
+                    ]
+                  : []
+              }
+            />
+          )}
+        </div>
         <SheetTabs
           ctrl={ctrl}
           onError={(m) => setDialog({ kind: 'message', title: 'Rename Sheet', message: m })}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Assistant,
   Backstage,
   BACKSTAGE_DEFAULTS,
   Button,
@@ -15,8 +16,8 @@ import {
   TitleBar,
   type BackstagePage,
 } from '@workdeck/ui';
-import type { EditorFile, EditorHost } from '../host';
-import { createPresentation } from '../model/ops';
+import type { AssistantAction, EditorFile, EditorHost } from '../host';
+import { createPresentation, getShape, plainText, textBodies } from '../model/ops';
 import { THEMES } from '../model/themes';
 import { SlideView } from '../render/SlideView';
 import { buildRegistry, insertTable, TEXT_EDITING_COMMANDS } from './commands';
@@ -100,6 +101,7 @@ export function SlidesApp({ file, host }: SlidesAppProps) {
   const [tab, setTab] = useState('home');
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [notesOpen, setNotesOpen] = useState(true);
+  const [showAssistant, setShowAssistant] = useState(false);
   const [tableSize, setTableSize] = useState({ rows: 3, cols: 3 });
   const fileInput = useRef<HTMLInputElement>(null);
   const ui = ctl.ui;
@@ -351,6 +353,68 @@ export function SlidesApp({ file, host }: SlidesAppProps) {
                 </div>
               )}
             </main>
+          )}
+          {host.assistant && slide && (
+            <Assistant<AssistantAction>
+              open={showAssistant}
+              onOpen={() => setShowAssistant(true)}
+              onClose={() => setShowAssistant(false)}
+              ask={(request) => host.assistant!(request)}
+              hint="Works on the selected shapes, or the whole slide when nothing is selected."
+              actions={[
+                ['improve', 'Improve writing'],
+                ['shorter', 'Make shorter'],
+                ['fix', 'Fix spelling & grammar'],
+                ['summarize', 'Summarize'],
+              ]}
+              requestActions={[['custom', 'Ask']]}
+              placeholder="Ask anything, e.g. “Turn this into three bullet points”"
+              source={(action) => {
+                const shapes = ctl.hasSelection ? ctl.selectedShapes : slide.shapes;
+                const text = shapes
+                  .flatMap(textBodies)
+                  .map(plainText)
+                  .filter((t) => t.trim())
+                  .join('\n\n');
+                if (!text && action !== 'custom') return 'This slide has no text to work on.';
+                return { text };
+              }}
+              uses={() => {
+                const [only, ...rest] = ctl.selectedShapes;
+                const uses = [
+                  {
+                    label: 'Add to notes',
+                    run: (result: string) =>
+                      ctl.store.applySlide('Assistant', (s) => {
+                        s.notes = s.notes.trim() ? `${s.notes}\n\n${result}` : result;
+                      }),
+                  },
+                ];
+                if (only?.type === 'shape' && !rest.length) {
+                  uses.unshift({
+                    label: 'Replace text',
+                    run: (result) => {
+                      ctl.stopEditing();
+                      ctl.store.applySlide('Assistant', (s) => {
+                        const shape = getShape(s, only.id);
+                        if (shape?.type !== 'shape') return;
+                        // Keeps the first paragraph's look for the new text.
+                        const { runs, ...format } = shape.text?.paragraphs[0] ?? { runs: [] };
+                        const look = runs[0] ?? { text: '' };
+                        shape.text = {
+                          ...(shape.text ?? { paragraphs: [] }),
+                          paragraphs: result.split(/\r?\n/).map((line) => ({
+                            ...format,
+                            runs: line ? [{ ...look, text: line }] : [],
+                          })),
+                        };
+                      });
+                    },
+                  });
+                }
+                return uses;
+              }}
+            />
           )}
         </div>
         <StatusBar

@@ -106,3 +106,33 @@ describe('SheetsApp Wrap Text', () => {
     expect(row2Top()).toBe(before);
   });
 });
+
+describe('SheetsApp assistant', () => {
+  it('explains the active formula and puts a written formula in the active cell', async () => {
+    const assistant = vi.fn(async (r: { action: string }) =>
+      r.action === 'explainFormula' ? 'Adds one and two.' : '```=SUM(1,2)```',
+    );
+    render(<SheetsApp host={{ ...host(), assistant }} />);
+    const editor = screen.getByLabelText('Cell editor');
+    editor.focus();
+    fireEvent.input(editor, { target: { value: '=1+2' } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    fireEvent.keyDown(editor, { key: 'ArrowUp' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the assistant' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Explain formula' }));
+    expect(await screen.findByText('Adds one and two.')).toBeTruthy();
+    expect(assistant).toHaveBeenLastCalledWith({
+      action: 'explainFormula',
+      text: '=1+2',
+      instruction: undefined,
+    });
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Ask the assistant' }), {
+      target: { value: 'add one and two' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Write formula' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Put in A1' }));
+    expect(formulaBar()).toBe('=SUM(1,2)');
+  });
+});

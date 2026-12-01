@@ -10,6 +10,7 @@
 }
 
 .wd-sl-body {
+  position: relative;
   flex: 1;
   display: flex;
   min-height: 0;
