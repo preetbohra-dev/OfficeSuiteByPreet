@@ -28,6 +28,8 @@ test.afterEach(async () => {
     dialog.showMessageBoxSync = (() => 0) as never;
   });
   await app?.close();
+  // A later skipped test must not close this app again.
+  app = undefined as unknown as ElectronApplication;
   rmSync(userData, { recursive: true, force: true });
 });
 
