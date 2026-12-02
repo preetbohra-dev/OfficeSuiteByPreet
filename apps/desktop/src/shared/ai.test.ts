@@ -1,26 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { AI_MAX_CHARS, assistantPrompt } from './ai';
 
+const ask = (content: string) => [{ role: 'user' as const, content }];
+
 describe('assistantPrompt', () => {
-  it('states the task in the system prompt and wraps the text', () => {
-    const { system, user } = assistantPrompt({ action: 'fix', text: 'helo' });
-    expect(system).toContain('Correct spelling, grammar and punctuation only');
-    expect(system).toContain('Reply with the result only');
-    expect(user).toBe('<text>\nhelo\n</text>');
+  it('puts the document in the system prompt and passes the chat through', () => {
+    const messages = [
+      { role: 'user' as const, content: 'Hi' },
+      { role: 'assistant' as const, content: 'Hello' },
+      { role: 'user' as const, content: 'Shorter please' },
+    ];
+    const prompt = assistantPrompt({ app: 'writer', context: 'My essay', messages });
+    expect(prompt.system).toContain('<document>\nMy essay\n</document>');
+    expect(prompt.system).toContain('ask one short question instead of guessing');
+    expect(prompt.system).toContain('```text');
+    expect(prompt.messages).toBe(messages);
   });
 
-  it('puts a custom request before the text', () => {
-    const { user } = assistantPrompt({
-      action: 'custom',
-      text: 'a b',
-      instruction: ' Make a list ',
-    });
-    expect(user).toBe('Request: Make a list\n\n<text>\na b\n</text>');
+  it('tells Sheets how to propose changes as a macro', () => {
+    const { system } = assistantPrompt({ app: 'sheets', context: '', messages: ask('Add totals') });
+    expect(system).toContain('```macro');
+    expect(system).toContain('sheet.set(ref, value)');
+    expect(system).not.toContain('```text');
   });
 
-  it('refuses text that is too long instead of cutting it', () => {
+  it('refuses a chat that is too long instead of cutting it', () => {
     expect(() =>
-      assistantPrompt({ action: 'summarize', text: 'x'.repeat(AI_MAX_CHARS + 1) }),
-    ).toThrow(/too much text/);
+      assistantPrompt({ app: 'writer', context: 'x'.repeat(AI_MAX_CHARS), messages: ask('Hi') }),
+    ).toThrow(/Start a new chat/);
   });
 });

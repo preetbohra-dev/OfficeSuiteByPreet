@@ -14,7 +14,7 @@ export interface EditorHost {
   openAudienceWindow?(): Window | null;
   /** The editor's document in its native format, for autosave. */
   registerSnapshot?(snapshot: () => Uint8Array): void;
-  assistant?(request: AiRequest): Promise<string>;
+  assistant?(request: Omit<AiRequest, 'app'>): Promise<string>;
   macros?: {
     list(): Promise<SavedMacro[]>;
     save(macro: SavedMacro): Promise<SavedMacro[]>;
@@ -102,7 +102,12 @@ export function createHost(
       api.setDirty(dirty || unsaved);
       track(dirty || unsaved);
     },
-    ...(api.askAssistant ? { assistant: (request: AiRequest) => api.askAssistant!(request) } : {}),
+    ...(api.askAssistant
+      ? {
+          assistant: (request: Omit<AiRequest, 'app'>) =>
+            api.askAssistant!({ app: kind, ...request }),
+        }
+      : {}),
     ...(api.listMacros && api.saveMacro && api.removeMacro
       ? {
           macros: {

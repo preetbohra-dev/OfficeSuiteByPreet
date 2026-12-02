@@ -106,8 +106,15 @@ function registerIpc(): void {
   ipcMain.handle(IPC.aiSettings, () => aiSettings());
   ipcMain.handle(IPC.updateAiSettings, (_e, update: AiSettingsUpdate) => updateAiSettings(update));
   ipcMain.handle(IPC.askAssistant, (_e, request: AiRequest) => {
-    if (typeof request?.text !== 'string' || typeof request.action !== 'string')
-      throw new Error('Bad assistant request.');
+    const ok =
+      typeof request?.app === 'string' &&
+      typeof request.context === 'string' &&
+      Array.isArray(request.messages) &&
+      request.messages.length > 0 &&
+      request.messages.every(
+        (m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string',
+      );
+    if (!ok) throw new Error('Bad assistant request.');
     return askAssistant(request);
   });
   ipcMain.handle(IPC.startAiSignIn, (_e, service: AiSignInService) => startAiSignIn(service));

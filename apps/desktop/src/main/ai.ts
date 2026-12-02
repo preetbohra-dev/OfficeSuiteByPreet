@@ -10,6 +10,7 @@ import {
   AI_SERVICES,
   assistantPrompt,
   GITHUB_CLIENT_ID,
+  type AiMessage,
   type AiRequest,
   type AiService,
   type AiSettings,
@@ -111,7 +112,7 @@ function readKey(service?: AiService): string | undefined {
   }
 }
 
-async function askClaude(s: AiSettings, system: string, user: string): Promise<string> {
+async function askClaude(s: AiSettings, system: string, messages: AiMessage[]): Promise<string> {
   const key = readKey();
   if (!key) throw new Error('Add your Anthropic API key in Settings to use Claude.');
   const client = new Anthropic({
@@ -129,7 +130,7 @@ async function askClaude(s: AiSettings, system: string, user: string): Promise<s
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system,
-      messages: [{ role: 'user', content: user }],
+      messages,
     });
     if (response.stop_reason === 'refusal') throw new Error('Claude declined this request.');
     const text = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
@@ -148,7 +149,7 @@ async function askClaude(s: AiSettings, system: string, user: string): Promise<s
   }
 }
 
-async function askOllama(s: AiSettings, system: string, user: string): Promise<string> {
+async function askOllama(s: AiSettings, system: string, messages: AiMessage[]): Promise<string> {
   let res: Response;
   try {
     res = await net.fetch(`${s.ollamaUrl.replace(/\/+$/, '')}/api/chat`, {
@@ -157,10 +158,7 @@ async function askOllama(s: AiSettings, system: string, user: string): Promise<s
       body: JSON.stringify({
         model: s.ollamaModel,
         stream: false,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
+        messages: [{ role: 'system', content: system }, ...messages],
       }),
     });
   } catch (e) {
@@ -177,7 +175,7 @@ async function askOllama(s: AiSettings, system: string, user: string): Promise<s
 }
 
 /** Any server with the OpenAI chat completions API. */
-async function askService(s: AiSettings, system: string, user: string): Promise<string> {
+async function askService(s: AiSettings, system: string, messages: AiMessage[]): Promise<string> {
   const { label, needsKey } = AI_SERVICES[s.service];
   const name = s.service === 'custom' ? 'The server' : label;
   const key = readKey(s.service);
@@ -194,10 +192,7 @@ async function askService(s: AiSettings, system: string, user: string): Promise<
       },
       body: JSON.stringify({
         model: s.serviceModel.trim(),
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
+        messages: [{ role: 'system', content: system }, ...messages],
       }),
     });
   } catch (e) {
@@ -220,14 +215,14 @@ async function askService(s: AiSettings, system: string, user: string): Promise<
   return text;
 }
 
-/** Runs one assistant request with the chosen provider. */
+/** Runs one assistant chat turn with the chosen provider. */
 export async function askAssistant(request: AiRequest): Promise<string> {
   const s = load();
   if (s.provider === 'off') throw new Error('Turn on the assistant in Settings first.');
-  const { system, user } = assistantPrompt(request);
-  if (s.provider === 'claude') return askClaude(s, system, user);
-  if (s.provider === 'ollama') return askOllama(s, system, user);
-  return askService(s, system, user);
+  const { system, messages } = assistantPrompt(request);
+  if (s.provider === 'claude') return askClaude(s, system, messages);
+  if (s.provider === 'ollama') return askOllama(s, system, messages);
+  return askService(s, system, messages);
 }
 
 // ---------- Signing in ----------
