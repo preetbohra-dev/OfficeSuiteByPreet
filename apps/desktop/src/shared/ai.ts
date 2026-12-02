@@ -89,43 +89,62 @@ export const AI_DEFAULTS: Omit<AiSettings, Derived> = {
  */
 export const GITHUB_CLIENT_ID = '';
 
-export type AiAction =
-  'improve' | 'shorter' | 'fix' | 'summarize' | 'explainFormula' | 'writeFormula' | 'custom';
-
-export interface AiRequest {
-  action: AiAction;
-  /** The text (or formula) the request is about. */
-  text: string;
-  /** What the user typed, for custom requests and formula descriptions. */
-  instruction?: string;
+export interface AiMessage {
+  role: 'user' | 'assistant';
+  content: string;
 }
 
-/** Longest text sent in one request; longer selections are refused rather than cut. */
+/** One turn of an assistant chat about an open document. */
+export interface AiRequest {
+  /** The app the chat is in, e.g. 'writer', 'sheets' or 'slides'. */
+  app: string;
+  /** The document as the app describes it (contents, selection), read fresh for each turn. */
+  context: string;
+  /** The conversation so far, oldest first, ending with the user's new message. */
+  messages: AiMessage[];
+}
+
+/** Longest request (document plus chat); longer ones are refused rather than cut. */
 export const AI_MAX_CHARS = 200_000;
 
-const TASKS: Record<AiAction, string> = {
-  improve: 'Improve the clarity and flow of the text, keeping its meaning, voice and language.',
-  shorter: 'Make the text noticeably shorter, keeping every key point.',
-  fix: 'Correct spelling, grammar and punctuation only. Change nothing else.',
-  summarize: 'Summarize the text in a few sentences.',
-  explainFormula:
-    'Explain in plain language what this spreadsheet formula calculates, step by step, briefly.',
-  writeFormula:
-    'Write one spreadsheet formula (Excel syntax, starting with =) that does what is described. Reply with the formula only.',
-  custom: 'Do what the user asks with the text.',
+const TEXT_BLOCK =
+  'When the user asks for text to put in the document (new, rewritten, corrected or summarized), ' +
+  'put exactly that text in one ```text fenced block, so the app can offer to insert it; keep ' +
+  'any remarks outside the block short.';
+
+const APP_RULES: Record<string, string> = {
+  writer: TEXT_BLOCK,
+  slides: TEXT_BLOCK,
+  sheets: [
+    'Answer from the workbook below: look across all its sheets for the data the user means.',
+    'To change the workbook, reply with a JavaScript macro in one ```macro fenced block; the user ' +
+      'reviews it and clicks Apply. It acts on the active sheet and may only use: ' +
+      'sheet.get(ref) (shown value), sheet.getFormula(ref), sheet.set(ref, value) (text starting ' +
+      'with = is a formula), sheet.clear(range), sheet.format(range, style) with style keys ' +
+      'bold, italic, underline, strike, font, size, color, fill, numFmt, hAlign, vAlign, wrap; ' +
+      'sheet.selection, sheet.usedRange and log(...). Refs are A1 addresses like "B2" or ranges ' +
+      'like "A1:C9".',
+    'Prefer formulas (Excel syntax) over computed numbers, so results stay live. Before the block, ' +
+      'say in one or two sentences what it will do.',
+  ].join('\n'),
 };
 
-/** The system prompt and user message for an assistant request. */
-export function assistantPrompt(request: AiRequest): { system: string; user: string } {
-  if (request.text.length > AI_MAX_CHARS) {
-    throw new Error('That is too much text for the assistant at once. Select a smaller part.');
+/** The system prompt (with the document) and messages for an assistant chat turn. */
+export function assistantPrompt(request: AiRequest): { system: string; messages: AiMessage[] } {
+  const size = request.context.length + request.messages.reduce((n, m) => n + m.content.length, 0);
+  if (size > AI_MAX_CHARS) {
+    throw new Error('That is too much for the assistant at once. Start a new chat.');
   }
-  const system =
-    'You are the assistant inside Workdeck, an office suite. ' +
-    `${TASKS[request.action]} ` +
-    'Reply with the result only: no introduction, no quotation marks around it, no closing remarks.';
-  const parts: string[] = [];
-  if (request.instruction?.trim()) parts.push(`Request: ${request.instruction.trim()}`);
-  if (request.text) parts.push(`<text>\n${request.text}\n</text>`);
-  return { system, user: parts.join('\n\n') };
+  const system = [
+    'You are the assistant inside Workdeck, an office suite, chatting with the user about the ' +
+      'document they have open. Work step by step with them: answer what they ask, and keep ' +
+      'replies short.',
+    'Use the document below as your source. If it does not contain what the user refers to, or ' +
+      'the request could mean several things, ask one short question instead of guessing.',
+    APP_RULES[request.app] ?? '',
+    `<document>\n${request.context}\n</document>`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return { system, messages: request.messages };
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from 'react-dom';
 import {
   Assistant,
+  fencedBlock,
   Backstage,
   BACKSTAGE_DEFAULTS,
   Button,
@@ -14,12 +15,14 @@ import {
   StatusBar,
   StatusBarItem,
   TitleBar,
+  type AssistantUse,
   type BackstagePage,
 } from '@workdeck/ui';
-import type { AssistantAction, EditorFile, EditorHost } from '../host';
-import { createPresentation, getShape, plainText, textBodies } from '../model/ops';
+import type { EditorFile, EditorHost } from '../host';
+import { createPresentation, getShape } from '../model/ops';
 import { THEMES } from '../model/themes';
 import { SlideView } from '../render/SlideView';
+import { deckContext } from './assistant';
 import { buildRegistry, insertTable, TEXT_EDITING_COMMANDS } from './commands';
 import { Canvas } from './Canvas';
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
@@ -355,37 +358,32 @@ export function SlidesApp({ file, host }: SlidesAppProps) {
             </main>
           )}
           {host.assistant && slide && (
-            <Assistant<AssistantAction>
+            <Assistant
               open={showAssistant}
               onOpen={() => setShowAssistant(true)}
               onClose={() => setShowAssistant(false)}
-              ask={(request) => host.assistant!(request)}
-              hint="Works on the selected shapes, or the whole slide when nothing is selected."
-              actions={[
-                ['improve', 'Improve writing'],
-                ['shorter', 'Make shorter'],
-                ['fix', 'Fix spelling & grammar'],
-                ['summarize', 'Summarize'],
+              ask={(messages) =>
+                host.assistant!({
+                  context: deckContext(deck, slide.id, ctl.store.selection.shapeIds),
+                  messages,
+                })
+              }
+              hint="Ask about the presentation, or ask for text. Select a shape first to work on just that."
+              placeholder="Message the assistant, e.g. “Turn the selected text into three bullet points”"
+              suggestions={[
+                'Improve the writing on this slide',
+                'Summarize the presentation',
+                'Write speaker notes for this slide',
               ]}
-              requestActions={[['custom', 'Ask']]}
-              placeholder="Ask anything, e.g. “Turn this into three bullet points”"
-              source={(action) => {
-                const shapes = ctl.hasSelection ? ctl.selectedShapes : slide.shapes;
-                const text = shapes
-                  .flatMap(textBodies)
-                  .map(plainText)
-                  .filter((t) => t.trim())
-                  .join('\n\n');
-                if (!text && action !== 'custom') return 'This slide has no text to work on.';
-                return { text };
-              }}
-              uses={() => {
+              uses={(reply) => {
+                const result = fencedBlock(reply, 'text');
+                if (result === undefined) return [];
                 const [only, ...rest] = ctl.selectedShapes;
-                const uses = [
+                const uses: AssistantUse[] = [
                   {
                     label: 'Add to notes',
-                    run: (result: string) =>
-                      ctl.store.applySlide('Assistant', (s) => {
+                    run: () =>
+                      void ctl.store.applySlide('Assistant', (s) => {
                         s.notes = s.notes.trim() ? `${s.notes}\n\n${result}` : result;
                       }),
                   },
@@ -393,7 +391,7 @@ export function SlidesApp({ file, host }: SlidesAppProps) {
                 if (only?.type === 'shape' && !rest.length) {
                   uses.unshift({
                     label: 'Replace text',
-                    run: (result) => {
+                    run: () => {
                       ctl.stopEditing();
                       ctl.store.applySlide('Assistant', (s) => {
                         const shape = getShape(s, only.id);

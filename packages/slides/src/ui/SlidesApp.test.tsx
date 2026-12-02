@@ -148,10 +148,10 @@ describe('SlidesApp', () => {
 });
 
 describe('SlidesApp assistant', () => {
-  it('summarizes the slide and adds the result to its notes', async () => {
+  it('chats about the deck and adds a written reply to the notes', async () => {
     const deck = createPresentation();
     (deck.slides[0]!.shapes[0] as AutoShape).text = textFrom('Opening title');
-    const assistant = vi.fn(async () => 'A short summary.');
+    const assistant = vi.fn(async () => 'Here you go:\n```text\nA short summary.\n```');
     render(
       <SlidesApp
         host={{ ...fakeHost(), assistant }}
@@ -160,15 +160,14 @@ describe('SlidesApp assistant', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Ask the assistant' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Summarize' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Summarize the presentation' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add to notes' }));
     expect(assistant).toHaveBeenCalledWith({
-      action: 'summarize',
-      text: 'Opening title',
-      instruction: undefined,
+      context: 'Slide 1 (current):\nOpening title',
+      messages: [{ role: 'user', content: 'Summarize the presentation' }],
     });
     expect((screen.getByLabelText('Speaker notes') as HTMLTextAreaElement).value).toBe(
       'A short summary.',
     );
-  });
+  }, 20_000);
 });

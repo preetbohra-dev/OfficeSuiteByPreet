@@ -1,5 +1,6 @@
 import {
   Assistant,
+  fencedBlock,
   Backstage,
   BACKSTAGE_DEFAULTS,
   Button,
@@ -16,14 +17,16 @@ import {
 } from '@workdeck/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { MacrosDialog } from './view/MacrosDialog';
+import { workbookContext } from './app/assistant';
+import { applyMacroOps, macroSnapshot } from './macro/macro';
+import { runMacro } from './macro/run';
 import { buildRegistry, type AppCtx, type DialogRequest } from './app/commands';
 import { SheetController } from './app/controller';
 import { readDelimited, writeDelimited } from './io/csv';
 import { readOdsWorkbook, readWorkbook, writeOdsWorkbook, writeWorkbook } from './io/xlsx';
-import { formatCell, formatRange, keyCol, keyRow } from './model/address';
-import { clipToTsv, copyRange } from './model/clipboard';
+import { keyCol, keyRow } from './model/address';
 import { SpreadsheetDocument } from './model/document';
-import type { AssistantAction, EditorFile, EditorHost } from './types';
+import type { EditorFile, EditorHost } from './types';
 import {
   CondRuleDialog,
   FilterMenu,
@@ -481,58 +484,50 @@ export function SheetsApp({ file, host }: SheetsAppProps) {
             }}
           />
           {host.assistant && (
-            <Assistant<AssistantAction>
+            <Assistant
               open={showAssistant}
               onOpen={() => setShowAssistant(true)}
               onClose={() => {
                 setShowAssistant(false);
                 focusGrid();
               }}
-              ask={(request) => host.assistant!(request)}
-              hint="Works on the selected cells. Write formula uses them as an example of your data."
-              actions={[
-                ['explainFormula', 'Explain formula'],
-                ['summarize', 'Summarize data'],
-              ]}
-              requestActions={[
-                ['writeFormula', 'Write formula'],
-                ['custom', 'Ask'],
-              ]}
-              placeholder="Describe a formula, e.g. “Total of column B where column A is Paid”"
-              source={(action) => {
-                const { row, col } = ctrl.sel.active;
-                if (action === 'explainFormula') {
-                  const text = doc.getEditText(ctrl.sheet, row, col);
-                  return text.startsWith('=') ? { text } : 'Select a cell with a formula first.';
-                }
-                const range = doc.clipToUsed(ctrl.sheet, ctrl.activeRange);
-                const tsv = range ? clipToTsv(copyRange(doc, ctrl.sheet, range)) : '';
-                if (!tsv.trim() && action === 'summarize')
-                  return 'Select some cells with data first.';
-                return { text: tsv.trim() ? `Cells ${formatRange(range!)}:\n${tsv}` : '' };
-              }}
-              uses={(action) =>
-                action === 'writeFormula' || action === 'custom'
-                  ? [
-                      {
-                        label: `Put in ${formatCell(ctrl.sel.active.row, ctrl.sel.active.col)}`,
-                        run: (result) => {
-                          const { row, col } = ctrl.sel.active;
-                          // Models sometimes wrap a formula in code fences despite the prompt.
-                          const text = result.trim().replace(/^`{1,3}\w*\s*|\s*`{1,3}$/g, '');
-                          const error = doc.enterText(ctrl.sheet, row, col, text);
-                          if (error)
-                            setDialog({
-                              kind: 'message',
-                              title: 'Workdeck Sheets',
-                              message: error,
-                            });
-                          else focusGrid();
-                        },
-                      },
-                    ]
-                  : []
+              ask={(messages) =>
+                host.assistant!({
+                  context: workbookContext(doc, ctrl.sheet, ctrl.sel.ranges),
+                  messages,
+                })
               }
+              hint="Ask about anything in this workbook, or ask for changes. You review each change before it is applied."
+              placeholder="Message the assistant, e.g. “Total sales by region”"
+              suggestions={[
+                'Summarize this workbook',
+                'Explain the formula in the selected cell',
+                'Add a total row',
+              ]}
+              uses={(reply) => {
+                const code = fencedBlock(reply, 'macro');
+                if (code === undefined) return [];
+                return [
+                  {
+                    label: `Apply to ${ctrl.sheet.name}`,
+                    run: async () => {
+                      const sheet = ctrl.sheet;
+                      const result = await runMacro(
+                        code,
+                        macroSnapshot(doc, sheet, ctrl.activeRange),
+                      );
+                      if (result.error) return `It did not work: ${result.error}`;
+                      applyMacroOps(doc, sheet, result.ops);
+                      focusGrid();
+                      const n = result.ops.length;
+                      return [
+                        ...result.log,
+                        `Applied ${n} change${n === 1 ? '' : 's'} to ${sheet.name}. Undo reverts them.`,
+                      ].join('\n');
+                    },
+                  },
+                ];
+              }}
             />
           )}
         </div>

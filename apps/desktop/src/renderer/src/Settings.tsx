@@ -37,7 +37,11 @@ export function Settings() {
   const test = async () => {
     setStatus('Testing…');
     try {
-      const reply = await api.askAssistant({ action: 'fix', text: 'Helo wrld' });
+      const reply = await api.askAssistant({
+        app: 'writer',
+        context: '',
+        messages: [{ role: 'user', content: 'Fix the spelling: Helo wrld' }],
+      });
       setStatus(`It works. Asked to fix “Helo wrld”, it answered: “${reply}”`);
     } catch (e) {
       setStatus(message(e));

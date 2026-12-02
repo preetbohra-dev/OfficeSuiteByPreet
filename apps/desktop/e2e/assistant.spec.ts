@@ -25,7 +25,11 @@ test.afterEach(async () => {
 interface Workdeck {
   workdeck: {
     aiSettings(): Promise<Record<string, unknown>>;
-    askAssistant(request: { action: string; text: string }): Promise<string>;
+    askAssistant(request: {
+      app: string;
+      context: string;
+      messages: { role: string; content: string }[];
+    }): Promise<string>;
   };
 }
 
@@ -91,7 +95,7 @@ async function fakeAi() {
             type: 'message',
             role: 'assistant',
             model: body.model,
-            content: [{ type: 'text', text: 'A polished sentence.' }],
+            content: [{ type: 'text', text: 'Here it is:\n```text\nA polished sentence.\n```' }],
             stop_reason: 'end_turn',
             usage: { input_tokens: 10, output_tokens: 5 },
           }),
@@ -174,10 +178,10 @@ test('the assistant runs on Ollama or Claude, keeps the key private and edits Wr
     const fab = doc.getByRole('button', { name: 'Ask the assistant' });
     await fab.click();
     await expect(fab).toBeHidden();
-    await doc.getByRole('button', { name: 'Improve writing' }).click();
-    const result = doc.getByRole('region', { name: 'Assistant result' });
+    await doc.getByRole('button', { name: 'Improve the writing of the selection' }).click();
+    const result = doc.getByRole('region', { name: 'Assistant reply' });
     await expect(result).toContainText('A polished sentence.');
-    expect(JSON.stringify(ai.seen.at(-1)!.body.messages)).toContain('this sentence are bad');
+    expect(String(ai.seen.at(-1)!.body.system)).toContain('this sentence are bad');
     await result.getByRole('button', { name: 'Replace selection' }).click();
     await expect(page).toHaveText('A polished sentence.');
     await doc.getByRole('button', { name: 'Close assistant' }).click();
@@ -197,11 +201,15 @@ test('the assistant runs on Ollama or Claude, keeps the key private and edits Wr
     await book.keyboard.press('Enter');
     await book.keyboard.press('ArrowUp');
     await book.getByRole('button', { name: 'Ask the assistant' }).click();
-    await book.getByRole('button', { name: 'Explain formula' }).click();
-    await expect(book.getByRole('region', { name: 'Assistant result' })).toContainText(
-      'A polished sentence.',
-    );
-    expect(JSON.stringify(ai.seen.at(-1)!.body.messages)).toContain('=1+2');
+    // Nothing to select first: the whole workbook goes with the question.
+    const message = book.getByRole('textbox', { name: 'Message the assistant' });
+    await message.fill('What does A1 calculate?');
+    await message.press('Enter');
+    await expect(book.getByRole('region', { name: 'Assistant reply' })).toBeVisible();
+    expect(String(ai.seen.at(-1)!.body.system)).toContain('=1+2 → 3');
+    expect(ai.seen.at(-1)!.body.messages).toEqual([
+      { role: 'user', content: 'What does A1 calculate?' },
+    ]);
   } finally {
     ai.close();
   }
@@ -291,10 +299,12 @@ test('with the assistant off, asking explains how to turn it on', async () => {
   });
   const home = await app.firstWindow();
   const error = await home.evaluate(() =>
-    (window as unknown as Workdeck).workdeck.askAssistant({ action: 'fix', text: 'x' }).then(
-      () => 'no error',
-      (e: Error) => e.message,
-    ),
+    (window as unknown as Workdeck).workdeck
+      .askAssistant({ app: 'writer', context: '', messages: [{ role: 'user', content: 'x' }] })
+      .then(
+        () => 'no error',
+        (e: Error) => e.message,
+      ),
   );
   expect(error).toContain('Turn on the assistant in Settings');
 });

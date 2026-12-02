@@ -1,7 +1,5 @@
 import type { AssistantRequest } from '@workdeck/ui';
 
-export type AssistantAction = 'improve' | 'shorter' | 'fix' | 'summarize' | 'custom';
-
 /** A file handed to the editor. `data` is empty (or absent) for a new presentation. */
 export interface EditorFile {
   name: string;
@@ -24,5 +22,5 @@ export interface EditorHost {
   /** Gives the host the document in its native format, for autosave and crash recovery. */
   registerSnapshot?(snapshot: () => Uint8Array): void;
   /** The AI assistant, when the app offers one; rejects with a message to show the user. */
-  assistant?(request: AssistantRequest<AssistantAction>): Promise<string>;
+  assistant?(request: AssistantRequest): Promise<string>;
 }

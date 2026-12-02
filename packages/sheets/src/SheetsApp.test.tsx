@@ -108,31 +108,41 @@ describe('SheetsApp Wrap Text', () => {
 });
 
 describe('SheetsApp assistant', () => {
-  it('explains the active formula and puts a written formula in the active cell', async () => {
-    const assistant = vi.fn(async (r: { action: string }) =>
-      r.action === 'explainFormula' ? 'Adds one and two.' : '```=SUM(1,2)```',
+  it('chats about the whole workbook and applies a proposed change in one undo step', async () => {
+    const assistant = vi.fn(async ({ messages }: { messages: { content: string }[] }) =>
+      messages.length === 1
+        ? 'Which column holds the prices?'
+        : 'This adds a total under the prices.\n```macro\nsheet.set("A3", "=SUM(A1:A2)");\n```',
     );
     render(<SheetsApp host={{ ...host(), assistant }} />);
     const editor = screen.getByLabelText('Cell editor');
     editor.focus();
-    fireEvent.input(editor, { target: { value: '=1+2' } });
-    fireEvent.keyDown(editor, { key: 'Enter' });
-    fireEvent.keyDown(editor, { key: 'ArrowUp' });
+    for (const text of ['4', '5']) {
+      fireEvent.input(editor, { target: { value: text } });
+      fireEvent.keyDown(editor, { key: 'Enter' });
+    }
 
     fireEvent.click(screen.getByRole('button', { name: 'Ask the assistant' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Explain formula' }));
-    expect(await screen.findByText('Adds one and two.')).toBeTruthy();
-    expect(assistant).toHaveBeenLastCalledWith({
-      action: 'explainFormula',
-      text: '=1+2',
-      instruction: undefined,
+    const box = screen.getByRole('textbox', { name: 'Message the assistant' });
+    fireEvent.change(box, { target: { value: 'Add a total' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await screen.findByText('Which column holds the prices?')).toBeTruthy();
+    // No cells were selected: the whole workbook goes with the question.
+    expect(assistant.mock.calls[0]![0]).toMatchObject({
+      context: expect.stringContaining('1\t4\n2\t5'),
     });
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Ask the assistant' }), {
-      target: { value: 'add one and two' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Write formula' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Put in A1' }));
-    expect(formulaBar()).toBe('=SUM(1,2)');
-  });
+    fireEvent.change(box, { target: { value: 'Column A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Apply to / }));
+    expect(await screen.findByText(/Applied 1 change/)).toBeTruthy();
+    expect(assistant.mock.calls[1]![0].messages.map((m: { content: string }) => m.content)).toEqual(
+      ['Add a total', 'Which column holds the prices?', 'Column A'],
+    );
+
+    // A3, where the cursor waits after typing, now holds the total.
+    expect(formulaBar()).toBe('=SUM(A1:A2)');
+    fireEvent.keyDown(editor, { key: 'z', ctrlKey: true });
+    expect(formulaBar()).toBe('');
+  }, 20_000);
 });
